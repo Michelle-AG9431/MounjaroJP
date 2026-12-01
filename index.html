@@ -463,35 +463,8 @@
                 }).join(' / ');
             };
 
-            // --- Data (新增 hasPrescription 與 prescriptionFee) ---
+            // --- Data (新增 hasPrescription、prescriptionFee 與 freeShippingMinMonths) ---
             const clinics = [
-                {
-                    id: 'Wellness',
-                    name: { zh: 'La Fee/Wellness Plus醫美診所(Luxora平台特惠)', en: 'La Fee/Wellness Plus Clinic (Special Deal on Luxora shop)' },
-                    tags: [
-                        { zh: '線下診療', en: 'Offline Clinic' },
-                        { zh: '需通日文', en: 'Japanese Speakers only' },
-                        { zh: '每種月份優惠券限購1張', en: '1 coupon per plan/tx' },
-                        { zh: '加Luxora Line帳號再送2500折價券', en: '2500 Yen Coupon via Luxora Line account' },
-                        { zh: '只有購買證明', en: 'Purchase Invoice Only' },
-                        { zh: '同一張優惠券每月限購一次', en: 'limit one purchase per month per coupon' },
-                    ],
-                    locations: ['kanto'], 
-                    offlineOnly: true,
-                    singleUsePlans: true,
-                    hasPrescription: false,
-                    prescriptionFee: 0,
-                    link: 'https://www.luxora.shop/collections/all?filter.v.price.gte=&filter.v.price.lte=&filter.p.m.custom.consultation_type=%E6%9D%A5%E9%99%A2&filter.p.m.custom.concerns=%E8%82%A5%E6%BA%80&sort_by=title-ascending',
-                    fees: { initialNum: 0, shippingNum: 0, note: { zh: '免掛號/含運', en: 'Free Reg/Ship' } },
-                    freeShipping: false,
-                    prices: {
-                        '2.5mg': [{ price: 9980, months: 1 }, { price: 39940, months: 3 }, { price: 69880, months: 6 }],
-                        '5mg': [{ price: 17980, months: 1 }, { price: 63940, months: 3 }, { price: 117880, months: 6 }],
-                        '7.5mg': [{ price: 26980, months: 1 }, { price: 90940, months: 3 }, { price: 171880, months: 6 }],
-                        '10mg': [{ price: 35980, months: 1 }],
-                        '12.5mg': [{ price: 51980, months: 1 }]
-                    }
-                },
                 {
                     id: 'pococlinic',
                     name: { zh: '狸貓診所 (Poco)', en: 'Poco Clinic' },
@@ -588,6 +561,27 @@
                         '5mg': [{ price: 18700, months: 1 }],
                     }
                 },
+                 {
+                    id: 'SDH',
+                    name: { zh: 'SDH線上診所', en: 'SHD Online' },
+                    tags: [
+                         { zh: '線上診療', en: 'Online Clinic' },
+                        { zh: '只有購買證明', en: 'Purchase Invoice Only' },
+                        { zh: '購買三個月以上免運', en: 'Free Delivery for 3 Months up' },
+                    ],
+                    locations: [], 
+                    hasPrescription: false,
+                    prescriptionFee: 0,
+                    link: 'https://x.com/SDH_medicaldiet',
+                    fees: { initialNum: 1000, shippingNum: 1650 },
+                    freeShipping: false,
+                    freeShippingMinMonths: 3, // 滿3個月免運
+                    prices: {
+                        '2.5mg': [{ price: 9800, months: 1 }, { price: 29400, months: 3 }],
+                        '5mg': [{ price: 17500, months: 1 }, { price: 52500, months: 3 }],
+                        '7.5mg': [{ price: 26000, months: 1 }, { price: 78000, months: 3 }]
+                    }
+                },
                 {
                     id: 'face',
                     name: { zh: 'Face Skin Clinic新宿', en: 'Face Skin Clinic Shinjuku' },
@@ -676,56 +670,6 @@
                         '5mg': [{ price: 18000, months: 1 }],
                         '7.5mg': [{ price: 27000, months: 1 }],
                         '10mg': [{ price: 37000, months: 1 }],
-                    }
-                },
-                {
-                    id: 'tokyosilk',
-                    name: { zh: '東京Silk診所', en: 'Tokyo Silk Clinic' },
-                    tags: [
-                         { zh: '中文服務', en: 'Chinese Support'},
-                        { zh: '線上/線下診療', en: 'Online/Offline Clinic' },
-                        { zh: '全國配送', en: 'Nationwide Delivery' },
-                        { zh: '自由混搭計價', en: 'Mix & Match Tier Pricing' },
-                    ],
-                    locations: ['kanto'], 
-                    offlineOnly: false,
-                    allowCrossDoseTier: true,
-                    hasPrescription: true,
-                    prescriptionFee: 5500,
-                    link: 'https://x.com/tokyosilkclinic',
-                    fees: { initialNum: 0, shippingNum: 0, note: { zh: '免掛號/含運', en: 'Free Reg/Ship' } },
-                    freeShipping: true,
-                    tieredPrices: {
-                        '2.5mg': { 1: 9980, tier2_5: 8980, tier6: 7280 },
-                        '5mg':   { 1: 15980, tier2_5: 14980, tier6: 13190 },
-                        '7.5mg': { 1: 23980, tier2_5: 22980, tier6: 20230 },
-                        '10mg': { 1: 29500, tier2_5: 28500, tier6: 26380 },
-                        '12.5mg': { 1: 35000, tier2_5: 34000, tier6: 33000 },
-                         '15mg': { 1: 44000, tier2_5: 43000, tier6: 40640 }
-                    },
-                    prices: {
-                        '2.5mg': [{ price: 9980, months: 1 }],
-                        '5mg':   [{ price: 15980, months: 1 }],
-                        '7.5mg': [{ price: 23980, months: 1 }],
-                        '10mg': [{ price: 26380, months: 1 }],
-                        '12.5mg': [{ price: 35000, months: 1 }],
-                        '15mg': [{ price: 44000, months: 1 }]
-                    },
-                    offlineTieredPrices: {
-                        '2.5mg': { 1: 8000, tier2_5: 7500, tier6: 7000 },
-                        '5mg':   { 1: 14000, tier2_5: 14500, tier6: 13000 },
-                        '7.5mg': { 1: 22000, tier2_5: 21500, tier6: 19900 },
-                        '10mg': { 1: 28000, tier2_5: 27000, tier6: 26000 },
-                        '12.5mg': { 1: 34000, tier2_5: 33000, tier6: 32000 },
-                         '15mg': { 1: 42000, tier2_5: 41000, tier6: 40000 },
-                    },
-                    offlinePrices: {
-                        '2.5mg': [{ price: 8000, months: 1 }],
-                        '5mg':   [{ price: 14000, months: 1 }],
-                        '7.5mg': [{ price: 22000, months: 1 }],
-                        '10mg': [{ price: 28000, months: 1 }],
-                        '12.5mg': [{ price: 34000, months: 1 }],
-                        '15mg': [{ price: 42000, months: 1 }]
                     }
                 },
                 {
@@ -823,29 +767,6 @@
                     }
                 },
                 {
-                    id: 'osaka-light',
-                    name: { zh: 'Light Clinic', en: 'Light Clinic' },
-                    tags: [
-                        { zh: '用Zoom線上診療', en: 'Online Clinic Via Zoom' },
-                        { zh: '需冷藏配送須事先告知', en: 'Chilled Delivery: Need to Notify Clinic' },
-                        { zh: '只有購買證明', en: 'Purchase Invoice Only' }
-                    ],
-                    locations: [], 
-                    hasPrescription: false,
-                    prescriptionFee: 0,
-                    link: 'https://x.com/OsakaLight?t=AMGZj7ZfXqaGQ4T9Fz7-Kg&s=09',
-                    fees: { initialNum: 0, shippingNum: 2200, note: { zh: '免掛號費+運費¥2,200', en: 'Free Reg + Ship ¥2,200' } },
-                    freeShipping: false,
-                    prices: {
-                        '2.5mg': [{ price: 14000, months: 1 }],
-                        '5mg':   [{ price: 21000, months: 1 }],
-                        '7.5mg': [{ price: 29000, months: 1 }],
-                        '10mg':  [{ price: 37000, months: 1 }],
-                        '12.5mg':[{ price: 44000, months: 1 }],
-                        '15mg':  [{ price: 52000, months: 1 }]
-                    }
-                },
-                {
                     id: 'phd',
                     name: { zh: 'Phd線上診所', en: 'PHD Online Clinic' },
                     tags: [
@@ -885,7 +806,7 @@
                     locations: ['kanto'],
                     hasPrescription: false,
                     prescriptionFee: 0,
-                    link: 'lin.ee/XTur7WX',
+                    link: 'https://x.com/CLINICUP1201',
                     fees: { initialNum: 0, shippingNum: 2200, note: { zh: '免掛號費+運費', en: 'Free Reg + Ship' } },
                     freeShipping: false,
                     maxTotalMonths: 2,
@@ -926,7 +847,7 @@
                     locations: [],
                     link: 'https://x.com/dr_beau_lab',
                     hasPrescription: true,
-                    prescriptionFee: 0, // 包含於門診或免費開立
+                    prescriptionFee: 0,
                     fees: { initialNum: 0, shippingNum: 2000, note: { zh: '免掛號費', en: 'No Reg. Fee' } },
                     freeShipping: false,
                     prices: {
@@ -954,13 +875,12 @@
                     fees: { initialNum: 0, shippingNum: 2000, note: { zh: '免掛號費', en: 'No Reg. Fee' } },
                     freeShipping: false,
                     prices: {
-                        '2.5mg': [{ price: 7500, months: 1 }, { price: 21000, months: 3 } ], //{ price: 39000, months: 6 }
-                        '5mg': [{ price: 16500, months: 1 }, { price: 48000, months: 3 }], //{ price: 102000, months: 6 }
-                        '7.5mg': [{ price: 25000, months: 1 }, { price: 73500, months: 3 }], //, { price: 180000, months: 6 }
-                        '10mg': [{ price: 41000, months: 1 }, { price: 121500, months: 3 }], //, { price: 240000, months: 6 }
-                        '12.5mg': [{ price: 51000, months: 1 }, { price: 151500, months: 3 }], //, { price: 300000, months: 6 }
-                        '15mg': [{ price: 59000, months: 1 }, { price: 175500, months: 3 }] //, { price: 348000, months: 6 }
-                        
+                        '2.5mg': [{ price: 7500, months: 1 }, { price: 21000, months: 3 } ],
+                        '5mg': [{ price: 16500, months: 1 }, { price: 48000, months: 3 }],
+                        '7.5mg': [{ price: 25000, months: 1 }, { price: 73500, months: 3 }],
+                        '10mg': [{ price: 41000, months: 1 }, { price: 121500, months: 3 }],
+                        '12.5mg': [{ price: 51000, months: 1 }, { price: 151500, months: 3 }],
+                        '15mg': [{ price: 59000, months: 1 }, { price: 175500, months: 3 }]
                     }
                 },
                 {
@@ -1306,6 +1226,11 @@
             };
 
             const getShippingFee = (clinic, userRegion, months) => {
+                // 1. 判斷是否達到該診所的「滿月份免運」門檻
+                if (clinic.freeShippingMinMonths && months >= clinic.freeShippingMinMonths) {
+                    return 0;
+                }
+
                 let shippingCost = 0;
 
                 if (userRegion === 'all' || userRegion === 'online') {
@@ -1654,7 +1579,6 @@
                 if (chineseFilter && !c.tags.some(tag => tag.en === 'Chinese Support')) {
                     return false;
                 }
-                // 處方籤篩選
                 if (needPrescription && !c.hasPrescription) {
                     return false;
                 }
@@ -2330,6 +2254,13 @@
                                                                      return <span className="text-[10px] uppercase tracking-widest border border-gold-200 text-gold-600 bg-gold-50 px-2 py-1 flex items-center gap-1 font-sans font-bold shrink-0"><Icons.MapPin size={10}/> {t.visitOnly}</span>;
                                                                 } else if (region !== 'all' && region !== 'online' && clinic.locations && clinic.locations.includes(region)) {
                                                                      return <span className="text-[10px] uppercase tracking-widest border border-gold-200 text-gold-600 bg-gold-50 px-2 py-1 flex items-center gap-1 font-sans font-bold shrink-0"><Icons.MapPin size={10}/> {t.shippingOffline}</span>;
+                                                                } else if (clinic.freeShippingMinMonths) {
+                                                                    return (
+                                                                        <span className="text-[10px] uppercase tracking-widest border border-gold-200 text-gold-700 bg-gold-50/60 px-2 py-1 flex items-center gap-1 font-sans shrink-0">
+                                                                            <Icons.Truck size={10}/> 
+                                                                            {lang === 'zh' ? `滿${clinic.freeShippingMinMonths}個月免運` : `Free Ship ≥${clinic.freeShippingMinMonths}m`}
+                                                                        </span>
+                                                                    );
                                                                 } else {
                                                                     return <span className="text-[10px] uppercase tracking-widest border border-stone-200 text-stone-400 px-2 py-1 flex items-center gap-1 font-sans shrink-0"><Icons.Truck size={10}/> {t.shippingExtra}</span>;
                                                                 }
