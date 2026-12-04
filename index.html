@@ -616,7 +616,7 @@
                     hasPrescription: false,
                     prescriptionFee: 0,
                     link: 'https://line.me/R/ti/p/@575smrlq?ts=01281244&oat_content=url',
-                    fees: { initialNum: 0, shippingNum: 1200, note: { zh: '免掛號/含運', en: 'Free Reg/Ship' } },
+                    fees: { initialNum: 0, shippingNum: 1200 },
                     freeShipping: false,
                     prices: {
                          '2.5mg': [{ price: 9800, months: 1 }, { price: 19200, months: 2 }, { price: 28200, months: 3 }, { price: 54000, months: 6 }],
@@ -718,30 +718,12 @@
                     fees: { initialNum: 0, shippingNum: 1500, note: { zh: '初診0元+運費1500', en: 'Reg 0 + Ship 1500' } },
                     freeShipping: false,
                     prices: {
-                        '2.5mg': [
-                            { price: 8500, months: 1, type: 'initial' },
-                            { price: 10500, months: 1, type: 'regular' }
-                        ],
-                        '5mg': [
-                            { price: 13500, months: 1, type: 'initial' },
-                            { price: 16500, months: 1, type: 'regular' }
-                        ],
-                        '7.5mg': [
-                            { price: 21500, months: 1, type: 'initial' },
-                            { price: 24000, months: 1, type: 'regular' }
-                        ],
-                        '10mg': [
-                            { price: 27500, months: 1, type: 'initial' },
-                            { price: 30000, months: 1, type: 'regular' }
-                        ],
-                        '12.5mg': [
-                            { price: 33000, months: 1, type: 'initial' },
-                            { price: 35000, months: 1, type: 'regular' }
-                        ],
-                        '15mg': [
-                            { price: 39000, months: 1, type: 'initial' },
-                            { price: 41000, months: 1, type: 'regular' }
-                        ]
+                        '2.5mg': [{ price: 10500, months: 1 }],
+                        '5mg': [{ price: 13500, months: 1 }],
+                        '7.5mg': [{ price: 21500, months: 1 }],
+                        '10mg': [{ price: 27500, months: 1 }],
+                        '12.5mg': [{ price: 33000, months: 1 }],
+                        '15mg': [{ price: 39000, months: 1 }]
                     }
                 },
                 {
@@ -801,7 +783,7 @@
                 },
                 {
                     id: 'up',
-                    name: { zh: 'Up 診所', en: 'Clinic Up' },
+                    name: { zh: 'Up 診所 大森', en: 'Clinic Up' },
                     tags: [
                         { zh: '線上/線下診療', en: 'Online Clinic Via Line' },
                         { zh: '只有購買證明', en: 'Purchase Invoice Only' },
@@ -835,7 +817,8 @@
                     prices: {
                          '2.5mg': [{ price: 10200, months: 1 }, { price: 19400, months: 2 }, { price: 27600, months: 3 }],
                         '5mg': [{ price: 17850, months: 1 }, { price: 34600, months: 2 }, { price: 51400, months: 3 }],
-                        '7.5mg': [{ price: 27000, months: 1 }, { price: 52500, months: 2 }, { price: 78500, months: 3 }]
+                        '7.5mg': [{ price: 27000, months: 1 }, { price: 52500, months: 2 }, { price: 78500, months: 3 }],
+                        '10mg': [{ price: 35000, months: 1 }, { price: 68000, months: 2 }, { price: 100000, months: 3 }]
                     }
                 },
                 {
@@ -926,12 +909,12 @@
                     freeShipping: false,
                     offlineOnly: true,
                     prices: {
-                        '2.5mg': [{ price: 8000, months: 0.5 }, { price: 16000, months: 1 }],
-                        '5mg':   [{ price: 11000, months: 0.5 }, { price: 22000, months: 1 }],
-                        '7.5mg': [{ price: 15000, months: 0.5 }, { price: 30000, months: 1 }],
-                        '10mg':  [{ price: 19000, months: 0.5 },{ price: 38000, months: 1 }],
-                        '12.5mg':[{ price: 23000, months: 0.5 },{ price: 46000, months: 1 }],
-                        '15mg':  [{ price: 26500, months: 0.5 },{ price: 53000, months: 1 }]
+                        '2.5mg': [{ price: 6400, months: 0.5 }, { price: 12800, months: 1 }],
+                        '5mg':   [{ price: 9000, months: 0.5 }, { price: 18000, months: 1 }],
+                        '7.5mg': [{ price: 12000, months: 0.5 }, { price: 24000, months: 1 }],
+                        '10mg':  [{ price: 15000, months: 0.5 },{ price: 30000, months: 1 }],
+                        '12.5mg':[{ price: 18000, months: 0.5 },{ price: 36000, months: 1 }],
+                        '15mg':  [{ price: 2100, months: 0.5 },{ price: 42000, months: 1 }]
                     }
                 },
                 {
@@ -1036,6 +1019,28 @@
                         '15mg':  [{ price: 59600, months: 1 }]
                     }
                 },
+                 {
+                    id: 'Pique',
+                    name: { zh: 'Pique Clinic', en: 'Pique Clinic' },
+                    tags: [
+                        { zh: '線下診療', en: 'Offline Clinic' },
+                        { zh: '預約須日本門號', en: 'Need JP Phone#' },
+                    ],
+                    locations: ['kanto'],
+                    hasPrescription: true,
+                    prescriptionFee: 5500,
+                    link: 'https://pique-clinic.com/',
+                    fees: { initialNum: 0, shippingNum: 0 },
+                    offlineOnly: true,
+                    prices: {
+                        '2.5mg': [{ price: 8980, months: 1 }, { price: 26600, months: 3 }, { price: 52000, months: 6 }],
+                        '5mg': [{ price: 18800, months: 1 }, { price: 55800, months: 3 }, { price: 108900, months: 6 }],
+                        '7.5mg': [{ price: 26800, months: 1 },  { price: 78900, months: 3 }, { price: 155300, months: 6 }],
+                        '10mg': [{ price: 36800, months: 1 }, { price: 110100, months: 3 }],
+                        '12.5mg': [{ price: 46000, months: 1 }, { price: 137700, months: 3 }],
+                        '15mg': [{ price: 55200, months: 1 }, { price: 165200, months: 3 }],
+                    }
+                },
                 {
                     id: 'mirai',
                     name: { zh: 'MIRAI STC Clinic', en: 'MIRAI STC Clinic' },
@@ -1046,7 +1051,7 @@
                     locations: ['kyushu'],
                     hasPrescription: true,
                     prescriptionFee: 3300,
-                    link: 'https://www.threads.com/@msc_7717',
+                    link: 'https://www.threads.com/@miraistc_7717',
                     fees: { initialNum: 0, returningNum: 0, shippingNum: 0, note: { zh: '線上需自付運費', en: 'Shipping fee extra' } },
                     freeShipping: false,
                     prices: {
@@ -1068,14 +1073,14 @@
                     hasPrescription: false,
                     prescriptionFee: 0,
                     offlineOnly: true,
-                    link: 'https://x.com/ShinjukuCIinic?t=IK7B4EISNXdiBcoE81lpLQ&s=09',
+                    link: 'https://www.shinjyuku-ekimae-clinic.info/naika/mounjaro.html',
                     fees: { initialNum: 0, shippingNum: 0, note: { zh: '免掛號費', en: 'No Reg. Fee' } },
                     freeShipping: false, 
                     prices: {
-                        '2.5mg': [{ price: 16000, months: 1 }],
-                        '5mg':   [{ price: 28000, months: 1 }],
-                        '7.5mg': [{ price: 36000, months: 1 }],
-                        '10mg':  [{ price: 44000, months: 1 }]
+                        '2.5mg': [{ price: 14000, months: 1 }],
+                        '5mg':   [{ price: 24000, months: 1 }],
+                        '7.5mg': [{ price: 30000, months: 1 }],
+                        '10mg':  [{ price: 36000, months: 1 }]
                     }
                 },
                 {
@@ -1147,26 +1152,20 @@
                     fees: { initialNum: 0, shippingNum: 0, note: { zh: '免掛號費', en: 'No Reg. Fee' } },
                     freeShipping: true,
                     tieredPrices: {
-                        '2.5mg': { 1: 12900, tier2: 12500, tier3_6: 12000 },
-                        '5mg':   { 1: 22900, tier2: 22700, tier3_6: 21200 },
-                        '7.5mg': { 1: 35900, tier2: 32900, tier3_6: 29200 },
-                        '10mg': { 1: 41900, tier2: 40600, tier3_6: 38500 },
-                        '12.5mg': { 1: 50900, tier2: 49900, tier3_6: 47900 },
-                        '15mg': { 1: 57900, tier2: 57100, tier3_6: 54900 }
+                        '2.5mg': { 1: 10700, tier2: 9900, tier3_6: 96000 },
+                        '5mg':   { 1: 21400, tier2: 20900, tier3_6: 20600 },
+                        '7.5mg': { 1: 31900, tier2: 31400, tier3_6: 30900 },
+                        '10mg': { 1: 44900, tier2: 43200, tier3_6: 41600 },
+                        '12.5mg': { 1: 57400, tier2: 55400, tier3_6: 53400 },
+                        '15mg': { 1: 72900, tier2: 69900, tier3_6: 67600 }
                     },
                     prices: {
-                        '2.5mg': [{ price: 12900, months: 1 }],
-                        '5mg':   [{ price: 22900, months: 1 }],
-                        '7.5mg': [{ price: 35900, months: 1 }],
-                        '10mg': [{ price: 41900, months: 1 }],
-                        '12.5mg': [{ price: 50900, months: 1 }],
-                        '15mg': [{ price: 57900, months: 1 }],
-                        '2.5mg+5mg': [{ price: 22200, months: 1 }, { price: 37900, months: 2 }],
-                        '5mg+7.5mg': [{ price: 34400, months: 1 }, { price: 60900, months: 2 }],
-                        '7.5mg+10mg': [{ price: 41400, months: 1 }, { price: 75400, months: 2 }],
-                        '10mg+12.5mg': [{ price: 50400, months: 1 }, { price: 91400, months: 2 }],
-                        '12.5mg+15mg': [{ price: 56900, months: 1 }, { price: 108400, months: 2 }]
-                    }
+                        '2.5mg': [{ price: 10700, months: 1 }],
+                        '5mg':   [{ price: 21400, months: 1 }],
+                        '7.5mg': [{ price: 31900, months: 1 }],
+                        '10mg': [{ price: 44900, months: 1 }],
+                        '12.5mg': [{ price: 57400, months: 1 }],
+                        '15mg': [{ price: 72900, months: 1 }]
                 }
             ];
 
