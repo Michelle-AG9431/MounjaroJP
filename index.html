@@ -369,7 +369,7 @@
             const [activeDuration, setActiveDuration] = React.useState('all');
             const [userType, setUserType] = React.useState('new'); 
             const [chineseFilter, setChineseFilter] = React.useState(false); 
-            const [needPrescription, setNeedPrescription] = React.useState(false); // 是否需要處方籤開立
+            const [needPrescription, setNeedPrescription] = React.useState(false);
             const [region, setRegion] = React.useState('all');
             const [cart, setCart] = React.useState({
                 '2.5mg': 0, '5mg': 0, '7.5mg': 0, '10mg': 0, '12.5mg': 0, '15mg': 0
@@ -484,7 +484,7 @@
                         '5mg': [{ price: 18200, months: 1 }, { price: 35400, months: 2 }, { price: 50400, months: 3 }],
                         '7.5mg': [{ price: 29600, months: 1 }, { price: 53300, months: 2 }, { price: 76500, months: 3 }],
                         '10mg': [{ price: 38300, months: 1 }, { price: 69100, months: 2 }, { price: 99000, months: 3 }],
-                        '12.5mg': [{ price: 46700, months: 1 }, { price: 842200, months: 2 }, { price: 120600, months: 3 }],
+                        '12.5mg': [{ price: 46700, months: 1 }, { price: 84200, months: 2 }, { price: 120600, months: 3 }],
                         '15mg': [{ price: 54700, months: 1 }, { price: 98600, months: 2 }, { price: 141300, months: 3 }],
                         '2.5mg+5mg': [{ price: 15400, months: 1 }, { price: 28200, months: 2 }],
                         '5mg+7.5mg': [{ price: 24700, months: 1 }, { price: 44900, months: 2 }],
@@ -626,7 +626,7 @@
                     link: 'https://x.com/SDH_medicaldiet',
                     fees: { initialNum: 1100, shippingNum: 1650 },
                     freeShipping: false,
-                    freeShippingMinMonths: 3, // 滿3個月免運
+                    freeShippingMinMonths: 3,
                     prices: {
                         '2.5mg': [{ price: 9800, months: 1 }, { price: 20700, months: 3 }],
                         '5mg': [{ price: 17500, months: 1 }, { price: 40500, months: 3 }],
@@ -733,7 +733,7 @@
                     ],
                     link: 'https://lin.ee/AX891RZ',
                     fees: { initialNum: 0, shippingNum: 0, note: { zh: '依地區計算運費', en: 'Shipping varies by region' } },
-                    locations: ['Shikoku'],
+                    locations: ['shikoku'],
                     hasPrescription: false,
                     prescriptionFee: 0,
                     freeShipping: false,
@@ -821,13 +821,13 @@
                         '2.5mg': [{ price: 7900, months: 1 },{ price: 14800, months: 2 }, { price: 21700, months: 3 }],
                         '5mg':   [{ price: 13900, months: 1 },{ price: 26800, months: 2 }, { price: 39700, months: 3 }],
                         '7.5mg': [{ price: 23000, months: 1 }, { price: 45000, months: 2 }, { price: 67000, months: 3 }],
-                        '10mg':  [{ price: 33900, months: 1 }, { price: 66800, months: 2 }, { price: 99700, months: 3 },],
-                        '12.5mg':[{ price: 42000, months: 1 }, { price: 83000, months: 2 }, { price: 124000, months: 3 },],
-                        '15mg':  [{ price: 52000, months: 1 }, { price: 103000, months: 2 }, { price: 154000, months: 3 },],
+                        '10mg':  [{ price: 33900, months: 1 }, { price: 66800, months: 2 }, { price: 99700, months: 3 }],
+                        '12.5mg':[{ price: 42000, months: 1 }, { price: 83000, months: 2 }, { price: 124000, months: 3 }],
+                        '15mg':  [{ price: 52000, months: 1 }, { price: 103000, months: 2 }, { price: 154000, months: 3 }],
                         '2.5mg+5mg': [{ price: 10900, months: 1 }, { price: 20800, months: 2 }, { price: 30700, months: 3 }],
                         '5mg+7.5mg': [{ price: 18900, months: 1 }, { price: 36800, months: 2 }, { price: 54700, months: 3 }],
                         '7.5mg+10mg': [{ price: 28900, months: 1 }, { price: 56800, months: 2 }, { price: 84700, months: 3 }],
-                        '10mg+12.5mg': [{ price: 37900, months: 1 }, { price: 74800, months: 2 }, { price: 111700, months: 3 },],
+                        '10mg+12.5mg': [{ price: 37900, months: 1 }, { price: 74800, months: 2 }, { price: 111700, months: 3 }],
                         '12.5mg+15mg': [{ price: 47000, months: 1 }, { price: 93000, months: 2 }, { price: 139000, months: 3 }]
                     }
                 },
@@ -964,7 +964,7 @@
                         '7.5mg': [{ price: 12000, months: 0.5 }, { price: 24000, months: 1 }],
                         '10mg':  [{ price: 15000, months: 0.5 },{ price: 30000, months: 1 }],
                         '12.5mg':[{ price: 18000, months: 0.5 },{ price: 36000, months: 1 }],
-                        '15mg':  [{ price: 2100, months: 0.5 },{ price: 42000, months: 1 }]
+                        '15mg':  [{ price: 21000, months: 0.5 },{ price: 42000, months: 1 }]
                     }
                 },
                 {
@@ -1202,13 +1202,13 @@
                     fees: { initialNum: 0, shippingNum: 0, note: { zh: '免掛號費', en: 'No Reg. Fee' } },
                     freeShipping: true,
                     tieredPrices: {
-                        '2.5mg': { 1: 10700, tier2: 9900, tier3_6: 96000 },
+                        '2.5mg': { 1: 10700, tier2: 9900, tier3_6: 9600 },
                         '5mg':   { 1: 21400, tier2: 20900, tier3_6: 20600 },
                         '7.5mg': { 1: 31900, tier2: 31400, tier3_6: 30900 },
                         '10mg': { 1: 44900, tier2: 43200, tier3_6: 41600 },
                         '12.5mg': { 1: 57400, tier2: 55400, tier3_6: 53400 },
                         '15mg': { 1: 72900, tier2: 69900, tier3_6: 67600 }
-                        },
+                    },
                     prices: {
                         '2.5mg': [{ price: 10700, months: 1 }],
                         '5mg':   [{ price: 21400, months: 1 }],
@@ -1216,8 +1216,9 @@
                         '10mg': [{ price: 44900, months: 1 }],
                         '12.5mg': [{ price: 57400, months: 1 }],
                         '15mg': [{ price: 72900, months: 1 }]
-                   }
-                },
+                    }
+                }
+            ];
 
             const getRegFee = (clinic) => {
                 let baseFee = 0;
