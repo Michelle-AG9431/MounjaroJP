@@ -196,6 +196,7 @@
         //   診所只有 Zepbound：不寫頂層 prices，只寫 zepbound 即可
         //   掛號費、運費、處方籤等費用由兩種藥品共用
         //   限購月數：maxTotalMonths = 兩種藥共用；mounjaroMaxMonths / zepbound.maxTotalMonths = 個別藥品（優先）
+        //   接單狀態：mounjaroStatus / zepbound.status = 'limited'(限制接單) | 'paused'(暫停接單) | 'returning'(僅限舊客) | 其他自訂文字
         // ---------------------------------------------------------------
         const DEFAULT_CLINICS = [
             {
@@ -1006,6 +1007,16 @@
         const DRUGS = ['mounjaro', 'zepbound'];
         const PRICE_KEYS = ['prices', 'tieredPrices', 'offlinePrices', 'offlineTieredPrices'];
 
+        // 接單狀態：limited / paused / returning；其他文字原樣顯示成標籤
+        const normStatus = (v) => {
+            const s = String(v == null ? '' : v).trim();
+            if (!s || /^(normal|ok|正常|-)$/i.test(s)) return '';
+            if (/^(limited|limit|限制接單|限制|限量|限量接單)$/i.test(s)) return 'limited';
+            if (/^(paused|pause|stop|stopped|暫停|暫停接單|停止接單|停售|缺貨)$/i.test(s)) return 'paused';
+            if (/^(returning|僅限舊客|舊客|限舊客|既存)$/i.test(s)) return 'returning';
+            return s;
+        };
+
         const hasAnyPrice = (p) => !!p && PRICE_KEYS.some(k => p[k] && Object.keys(p[k]).length > 0);
 
         // 把舊格式（頂層 prices = 猛健樂，zepbound 子物件）整理成 clinic.products.{mounjaro, zepbound}
@@ -1015,12 +1026,15 @@
             PRICE_KEYS.forEach(k => { if (c[k]) mounjaro[k] = c[k]; });
             const products = {};
             if (c.mounjaroMaxMonths !== undefined) mounjaro.maxTotalMonths = c.mounjaroMaxMonths;
+            if (c.mounjaroStatus) mounjaro.status = normStatus(c.mounjaroStatus);
             if (hasAnyPrice(mounjaro)) products.mounjaro = mounjaro;
             if (hasAnyPrice(c.zepbound)) products.zepbound = c.zepbound;
             const out = { ...c, products };
             PRICE_KEYS.forEach(k => delete out[k]);
             delete out.zepbound;
             delete out.mounjaroMaxMonths;
+            delete out.mounjaroStatus;
+            if (products.zepbound && products.zepbound.status) products.zepbound = { ...products.zepbound, status: normStatus(products.zepbound.status) };
             return out;
         }
 
@@ -1079,6 +1093,7 @@
                 };
                 // 個別藥品限購月數（空白 = 沿用 max_total_months）
                 const perDrugMax = { mounjaro: toNum(r.max_months_mounjaro), zepbound: toNum(r.max_months_zepbound) };
+                const perDrugStatus = { mounjaro: normStatus(r.status_mounjaro), zepbound: normStatus(r.status_zepbound) };
                 const opt = (key, val) => { if (val !== undefined) c[key] = val; };
                 opt('freeShippingMinMonths', toNum(r.free_shipping_min_months));
                 opt('maxTotalMonths', toNum(r.max_total_months));
@@ -1093,6 +1108,7 @@
                 if (sMin !== undefined && sAmt) c.shippingSurcharge = { minMonths: sMin, amount: sAmt };
 
                 c._perDrugMax = perDrugMax;
+                c._perDrugStatus = perDrugStatus;
                 byId[id] = c;
                 order.push(id);
             });
@@ -1143,8 +1159,10 @@
                 Object.keys(c.products).forEach(d => {
                     if (!hasAnyPrice(c.products[d])) { delete c.products[d]; return; }
                     if (c._perDrugMax[d] !== undefined) c.products[d].maxTotalMonths = c._perDrugMax[d];
+                    if (c._perDrugStatus[d]) c.products[d].status = c._perDrugStatus[d];
                 });
                 delete c._perDrugMax;
+                delete c._perDrugStatus;
                 return c;
             }).filter(c => Object.keys(c.products).length > 0);
         }
@@ -1176,7 +1194,7 @@
             'shipping_surcharge_min_months', 'shipping_surcharge',
             'max_total_months', 'min_total_months', 'allow_cross_dose_tier', 'single_use_plans',
             'demo', 'tags_zh', 'tags_en', 'updated_at', 'memo',
-            'max_months_mounjaro', 'max_months_zepbound'
+            'max_months_mounjaro', 'max_months_zepbound', 'status_mounjaro', 'status_zepbound'
         ];
         const PRICE_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'months', 'price', 'type'];
         const TIER_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'tier', 'unit_price'];
@@ -1208,6 +1226,8 @@
                     updated_at: '', memo: f.note ? f.note.zh : '',
                     max_months_mounjaro: v(c.products && c.products.mounjaro && c.products.mounjaro.maxTotalMonths),
                     max_months_zepbound: v(c.products && c.products.zepbound && c.products.zepbound.maxTotalMonths),
+                    status_mounjaro: v(c.products && c.products.mounjaro && c.products.mounjaro.status),
+                    status_zepbound: v(c.products && c.products.zepbound && c.products.zepbound.status),
                 });
                 Object.entries(c.products || {}).forEach(([drug, p]) => {
                     [['prices', 'online'], ['offlinePrices', 'offline']].forEach(([key, channel]) => {
@@ -1404,6 +1424,7 @@
                 dataSheetError: '（Google Sheets 讀取失敗，已改用內建資料）',
                 exportCsv: '匯出 CSV（給 Google Sheets）',
                 maxMonths: (n) => `限購 ${n} 個月`,
+                status: { limited: '限制接單', paused: '暫停接單', returning: '僅限舊客' },
                 calcNotes: {
                     base3x2: '基於3個月方案 x 2',
                     base2x3: '基於2個月方案 x 3',
@@ -1504,6 +1525,7 @@
                 dataSheetError: '(Google Sheets failed to load; using built-in data)',
                 exportCsv: 'Export CSV (for Google Sheets)',
                 maxMonths: (n) => `Max ${n} mo.`,
+                status: { limited: 'Limited orders', paused: 'Orders paused', returning: 'Returning patients only' },
                 calcNotes: {
                     base3x2: 'Based on 3-Month Plan x 2',
                     base2x3: 'Based on 2-Month Plan x 3',
@@ -1752,6 +1774,25 @@
                 return clinic.maxTotalMonths || null;
             };
 
+            // 接單狀態
+            const getStatus = (clinic, drug) => (clinic.products && clinic.products[drug] && clinic.products[drug].status) || '';
+            // 暫停接單，或「僅限舊客」而目前選的是初診 → 視為無法購買（變淡、排在最後）
+            const isUnavailable = (clinic, drug) => {
+                const st = getStatus(clinic, drug);
+                return st === 'paused' || (st === 'returning' && userType === 'new');
+            };
+            const statusLabel = (st) => (t.status[st] || st);
+            const statusCls = (st) => st === 'paused'
+                ? 'border-red-300 text-red-600 bg-red-50 font-bold'
+                : st === 'returning' ? 'border-sky-200 text-sky-700 bg-sky-50 font-bold'
+                : 'border-amber-300 text-amber-700 bg-amber-50 font-bold';
+            const StatusChip = ({ clinic, drug, prefix }) => {
+                const st = getStatus(clinic, drug);
+                if (!st) return null;
+                return <span className={`text-[10px] tracking-widest border px-2 py-1 font-sans shrink-0 ${statusCls(st)}`}>{prefix ? `${DRUG_META[drug][lang]} ` : ''}{statusLabel(st)}</span>;
+            };
+            const PENALTY = 1e9;
+
             const getActivePriceTables = (clinic, drug) => {
                 const product = clinic.products && clinic.products[drug];
                 if (!product) return null;
@@ -1963,15 +2004,17 @@
             const singleRows = !isCompare ? filteredClinics
                 .map(c => ({ clinic: c, items: getSmartPrices(c, activeDosage, activeDuration, primaryDrug) }))
                 .filter(r => r.items.length > 0)
-                .sort((a, b) => bestMetric(a.items) - bestMetric(b.items)) : [];
-            const bestPrice = singleRows.length ? bestMetric(singleRows[0].items) : Infinity;
+                .map(r => ({ ...r, unavailable: isUnavailable(r.clinic, primaryDrug) }))
+                .sort((a, b) => (bestMetric(a.items) + (a.unavailable ? PENALTY : 0)) - (bestMetric(b.items) + (b.unavailable ? PENALTY : 0))) : [];
+            const firstAvailable = singleRows.find(r => !r.unavailable);
+            const bestPrice = firstAvailable ? bestMetric(firstAvailable.items) : Infinity;
 
             // ---------- 標準模式：雙藥比價 ----------
             const compareRows = isCompare ? filteredClinics
                 .map(c => {
                     const byDrug = {};
                     DRUGS.forEach(d => { byDrug[d] = getSmartPrices(c, activeDosage, activeDuration, d); });
-                    return { clinic: c, byDrug, sortValue: Math.min(...DRUGS.map(d => bestMetric(byDrug[d]))) };
+                    return { clinic: c, byDrug, sortValue: Math.min(...DRUGS.map(d => bestMetric(byDrug[d]) + (isUnavailable(c, d) ? PENALTY : 0))) };
                 })
                 .filter(r => DRUGS.some(d => r.byDrug[d].length > 0))
                 .sort((a, b) => a.sortValue - b.sortValue) : [];
@@ -2085,7 +2128,8 @@
                     }
                 });
 
-                return results.sort((a, b) => a.total - b.total);
+                results.forEach(r => { r.unavailable = isUnavailable(r.clinic, drug); });
+                return results.sort((a, b) => (a.total + (a.unavailable ? PENALTY : 0)) - (b.total + (b.unavailable ? PENALTY : 0)));
             };
 
             const calcByDrug = {};
@@ -2100,7 +2144,7 @@
                     map[res.clinic.id].byDrug[d] = res;
                 }));
                 return Object.values(map)
-                    .map(r => ({ ...r, best: Math.min(...DRUGS.map(d => r.byDrug[d] ? r.byDrug[d].total : Infinity)) }))
+                    .map(r => ({ ...r, best: Math.min(...DRUGS.map(d => r.byDrug[d] ? r.byDrug[d].total + (isUnavailable(r.clinic, d) ? PENALTY : 0) : Infinity)) }))
                     .sort((a, b) => a.best - b.best);
             })();
 
@@ -2185,6 +2229,7 @@
                             <div className={`flex-wrap gap-2 ${expandedItems[cardKey] ? 'flex' : 'hidden'} md:flex mt-1 md:mt-0 min-w-0`}>
                                 {isCompare && <DrugDots clinic={clinic} />}
                                 {renderShippingBadge(clinic)}
+                                {drugs.filter(d => getStatus(clinic, d)).map(d => <StatusChip key={`st-${d}`} clinic={clinic} drug={d} prefix={isCompare} />)}
                                 {drugs.filter(d => clinic.products && clinic.products[d] && getMaxMonths(clinic, d)).map(d => (
                                     <span key={`max-${d}`} className="text-[10px] tracking-widest border border-red-200 text-red-500 bg-red-50 px-2 py-1 flex items-center gap-1 font-sans shrink-0">
                                         {isCompare ? `${DRUG_META[d][lang]} ` : ''}{t.maxMonths(getMaxMonths(clinic, d))}
@@ -2229,6 +2274,7 @@
                                     <span className={`w-2 h-2 rounded-full ${carries[d] ? DRUG_META[d].dot : 'bg-stone-300'}`}></span>
                                     <span>{DRUG_META[d][lang]}</span>
                                     {!carries[d] && <span className="font-normal text-[10px] w-full text-right">{t.notCarried}</span>}
+                                    {carries[d] && getStatus(clinic, d) && <span className={`font-bold text-[10px] w-full text-right ${getStatus(clinic, d) === 'paused' ? 'text-red-600' : getStatus(clinic, d) === 'returning' ? 'text-sky-700' : 'text-amber-700'}`}>{statusLabel(getStatus(clinic, d))}</span>}
                                 </div>
                             ))}
 
@@ -2236,7 +2282,7 @@
                                 const cells = {};
                                 DRUGS.forEach(d => { cells[d] = byDrug[d].find(i => i.months === m); });
                                 const ref = cells.mounjaro || cells.zepbound;
-                                const both = cells.mounjaro && cells.zepbound;
+                                const both = cells.mounjaro && cells.zepbound && !isUnavailable(clinic, 'mounjaro') && !isUnavailable(clinic, 'zepbound');
                                 const cheaper = both && cells.mounjaro.totalPrice !== cells.zepbound.totalPrice
                                     ? (cells.mounjaro.totalPrice < cells.zepbound.totalPrice ? 'mounjaro' : 'zepbound')
                                     : null;
@@ -2258,7 +2304,7 @@
                                             }
                                             const isCheaper = cheaper === d;
                                             return (
-                                                <div key={d} className={`relative px-2 md:px-3 py-3 flex flex-col items-end justify-center min-w-0 ${isCheaper ? DRUG_META[d].cheaper : 'bg-white'}`}>
+                                                <div key={d} className={`relative px-2 md:px-3 py-3 flex flex-col items-end justify-center min-w-0 ${isCheaper ? DRUG_META[d].cheaper : 'bg-white'} ${isUnavailable(clinic, d) ? 'opacity-40' : ''}`}>
                                                     {isCheaper && <span className={`text-[9px] font-bold font-sans px-1.5 rounded-sm mb-1 ${DRUG_META[d].cheaperTag}`}>▼ {t.cheaper}</span>}
                                                     <span className={`font-sans text-[15px] md:text-xl font-light tracking-tight whitespace-nowrap ${isCheaper ? 'text-stone-900' : 'text-stone-600'}`}>{formatLocal(item.totalPrice)}</span>
                                                     <span className="text-[10px] text-stone-400 font-sans whitespace-nowrap">¥{Math.round(item.totalPrice).toLocaleString()}</span>
@@ -2566,8 +2612,8 @@
                                         const cardId = `calc-${res.clinic.id}`;
 
                                         return (
-                                            <div key={res.clinic.id} className="bg-white border border-stone-100 rounded-lg p-4 md:p-6 shadow-sm flex flex-col relative group hover:shadow-md transition-all min-w-0">
-                                                {idx === 0 && <div className="absolute top-0 left-0 w-1 h-full bg-gold-400 z-10 rounded-l-lg"></div>}
+                                            <div key={res.clinic.id} className={`bg-white border border-stone-100 rounded-lg p-4 md:p-6 shadow-sm flex flex-col relative group hover:shadow-md transition-all min-w-0 ${res.unavailable ? 'opacity-60' : ''}`}>
+                                                {idx === 0 && !res.unavailable && <div className="absolute top-0 left-0 w-1 h-full bg-gold-400 z-10 rounded-l-lg"></div>}
                                                 <div className="absolute top-0 right-0 bg-stone-100 text-stone-500 text-[10px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg z-10 border-b border-l border-stone-200 max-w-full truncate">
                                                     {getLocationName(res.clinic)}
                                                 </div>
@@ -2579,7 +2625,8 @@
                                                             <Icons.ExternalLink className="text-stone-300 group-hover/link:text-gold-500 transition-colors shrink-0" size={14}/>
                                                         </a>
                                                         {res.clinic.demo && <span className="text-[10px] font-bold font-sans px-2 py-0.5 rounded border border-dashed border-red-300 text-red-400 bg-red-50 shrink-0">{t.demoBadge}</span>}
-                                                        {idx === 0 && <span className="hidden md:inline-block bg-gold-400 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0">{t.bestValue}</span>}
+                                                        <StatusChip clinic={res.clinic} drug={primaryDrug} />
+                                                        {idx === 0 && !res.unavailable && <span className="hidden md:inline-block bg-gold-400 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0">{t.bestValue}</span>}
                                                         {res.isBundle && <span className="hidden md:inline-flex bg-stone-900 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 items-center gap-1"><Icons.Star size={10}/> {t.bundleApplied}</span>}
                                                         {res.clinic.hasPrescription && <span className="hidden md:inline-flex bg-gold-50 text-gold-700 border border-gold-200 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 items-center gap-1"><Icons.FileText size={10}/> {t.rxAvailable}</span>}
                                                     </div>
@@ -2632,7 +2679,7 @@
                                 <div className="grid gap-4 md:gap-6 min-w-0">
                                     {compareCalcRows.map((row, idx) => {
                                         const clinic = row.clinic;
-                                        const cheaper = row.byDrug.mounjaro && row.byDrug.zepbound && row.byDrug.mounjaro.total !== row.byDrug.zepbound.total
+                                        const cheaper = row.byDrug.mounjaro && row.byDrug.zepbound && !isUnavailable(clinic, 'mounjaro') && !isUnavailable(clinic, 'zepbound') && row.byDrug.mounjaro.total !== row.byDrug.zepbound.total
                                             ? (row.byDrug.mounjaro.total < row.byDrug.zepbound.total ? 'mounjaro' : 'zepbound') : null;
                                         return (
                                             <div key={clinic.id} className="bg-white border border-stone-100 rounded-lg shadow-sm relative hover:shadow-md transition-all min-w-0">
@@ -2651,10 +2698,11 @@
                                                         const carries = !!(clinic.products && clinic.products[d]);
                                                         const isCheaper = cheaper === d;
                                                         return (
-                                                            <div key={d} className={`p-3 md:p-4 flex flex-col gap-1 min-w-0 ${!carries ? 'na-stripes' : isCheaper ? DRUG_META[d].cheaper : 'bg-white'}`}>
+                                                            <div key={d} className={`p-3 md:p-4 flex flex-col gap-1 min-w-0 ${!carries ? 'na-stripes' : isCheaper ? DRUG_META[d].cheaper : 'bg-white'} ${carries && isUnavailable(clinic, d) ? 'opacity-50' : ''}`}>
                                                                 <div className="flex items-center gap-1.5 text-xs font-sans font-bold">
                                                                     <span className={`w-2 h-2 rounded-full ${carries ? DRUG_META[d].dot : 'bg-stone-300'}`}></span>
                                                                     <span className={carries ? DRUG_META[d].text : 'text-stone-400'}>{DRUG_META[d][lang]}</span>
+                                                                    {carries && getStatus(clinic, d) && <span className={`text-[9px] border px-1 ${statusCls(getStatus(clinic, d))}`}>{statusLabel(getStatus(clinic, d))}</span>}
                                                                     {isCheaper && <span className={`ml-auto text-[9px] px-1.5 rounded-sm ${DRUG_META[d].cheaperTag}`}>▼ {t.cheaper}</span>}
                                                                 </div>
                                                                 {!carries && <span className="text-xs text-stone-400 font-sans">{t.notCarried}</span>}
@@ -2706,11 +2754,11 @@
                             {/* 單一藥品 */}
                             {!isCompare && (
                                 <div className="grid gap-4 md:gap-6 min-w-0">
-                                    {singleRows.map(({ clinic, items: displayPrices }, clinicIndex) => {
-                                        const rankColor = rankColorFor(clinicIndex);
+                                    {singleRows.map(({ clinic, items: displayPrices, unavailable }, clinicIndex) => {
+                                        const rankColor = unavailable ? '' : rankColorFor(clinicIndex);
                                         const cardKey = `${primaryDrug}-${clinic.id}`;
                                         return (
-                                            <div key={clinic.id} className="group animate-fade-up bg-white shadow-sm border border-stone-100 hover:shadow-md transition-all duration-500 relative rounded-lg min-w-0">
+                                            <div key={clinic.id} className={`group animate-fade-up bg-white shadow-sm border border-stone-100 hover:shadow-md transition-all duration-500 relative rounded-lg min-w-0 ${unavailable ? 'opacity-60' : ''}`}>
                                                 {rankColor && <div className={`absolute -top-3 -left-3 ${rankColor} w-8 h-8 flex items-center justify-center font-display font-bold shadow-md z-10 rank-badge rounded-sm`}>{clinicIndex + 1}</div>}
                                                 <div className="absolute top-0 right-0 bg-stone-100 text-stone-500 text-[10px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg z-10 border-b border-l border-stone-200 max-w-full truncate">
                                                     {getLocationName(clinic)}
@@ -2721,7 +2769,7 @@
                                                 <div className={`p-4 md:p-6 grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 ${expandedItems[cardKey] ? 'grid' : 'hidden'} md:grid bg-stone-50/30 rounded-b-lg min-w-0`}>
                                                     {displayPrices.map((item, idx) => {
                                                         const monthlyAvg = item.totalPrice / item.months;
-                                                        const isBestPrice = Math.abs(metricOf(item) - bestPrice) < 10;
+                                                        const isBestPrice = !unavailable && Math.abs(metricOf(item) - bestPrice) < 10;
                                                         const shippingCost = getShippingFee(clinic, region, item.months);
                                                         const rxCost = getPrescriptionFee(clinic);
                                                         const isOffline = shippingCost === 0 && isOfflineFor(clinic);
@@ -2787,7 +2835,7 @@
                             {isCompare && (
                                 <div className="grid gap-4 md:gap-6 min-w-0">
                                     {compareRows.map(({ clinic, byDrug, sortValue }, clinicIndex) => {
-                                        const rankColor = rankColorFor(clinicIndex);
+                                        const rankColor = sortValue >= PENALTY ? '' : rankColorFor(clinicIndex);
                                         const cardKey = `cmp-${clinic.id}`;
                                         const allItems = DRUGS.flatMap(d => byDrug[d]);
                                         return (
