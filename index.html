@@ -1007,6 +1007,19 @@
         const DRUGS = ['mounjaro', 'zepbound'];
         const PRICE_KEYS = ['prices', 'tieredPrices', 'offlinePrices', 'offlineTieredPrices'];
 
+        // 套組內容：'2.5mg:1, 5mg:2' → { '2.5mg': 1, '5mg': 2 }（單位：月）
+        const parseCombo = (v) => {
+            const s = String(v == null ? '' : v).trim();
+            if (!s) return undefined;
+            const out = {};
+            s.split(/[,+、，;]/).map(x => x.trim()).filter(Boolean).forEach(part => {
+                const m = part.replace(/\s/g, '').match(/^([\d.]+mg)[:：×x*]([\d.]+)$/i);
+                if (m) out[m[1].toLowerCase()] = Number(m[2]);
+            });
+            return Object.keys(out).length ? out : undefined;
+        };
+        const comboToString = (c) => c ? Object.entries(c).map(([d, m]) => `${d}:${m}`).join(', ') : '';
+
         // 接單狀態：limited / paused / returning；其他文字原樣顯示成標籤
         const normStatus = (v) => {
             const s = String(v == null ? '' : v).trim();
@@ -1131,6 +1144,8 @@
                 p[key][dosage] = p[key][dosage] || [];
                 const plan = { price, months };
                 if (String(r.type || '').trim().toLowerCase() === 'initial') plan.type = 'initial';
+                const combo = parseCombo(r.combo);
+                if (combo) plan.combo = combo;
                 p[key][dosage].push(plan);
             });
 
@@ -1196,7 +1211,7 @@
             'demo', 'tags_zh', 'tags_en', 'updated_at', 'memo',
             'max_months_mounjaro', 'max_months_zepbound', 'status_mounjaro', 'status_zepbound'
         ];
-        const PRICE_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'months', 'price', 'type'];
+        const PRICE_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'months', 'price', 'type', 'combo'];
         const TIER_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'tier', 'unit_price'];
         const SHIPPING_COLUMNS = ['clinic_id', 'region', 'fee'];
 
@@ -1232,7 +1247,7 @@
                 Object.entries(c.products || {}).forEach(([drug, p]) => {
                     [['prices', 'online'], ['offlinePrices', 'offline']].forEach(([key, channel]) => {
                         Object.entries(p[key] || {}).forEach(([dosage, plans]) => plans.forEach(pl => {
-                            prices.push({ clinic_id: c.id, drug, channel, dosage, months: pl.months, price: pl.price, type: pl.type || '' });
+                            prices.push({ clinic_id: c.id, drug, channel, dosage, months: pl.months, price: pl.price, type: pl.type || '', combo: comboToString(pl.combo) });
                         }));
                     });
                     [['tieredPrices', 'online'], ['offlineTieredPrices', 'offline']].forEach(([key, channel]) => {
@@ -1268,13 +1283,13 @@
         root.ClinicData = {
             SHEET_CONFIG, SHOW_DEMO, DEFAULT_CLINICS, DRUGS,
             normalizeClinic, buildClinicsFromSheets, loadFromSheets,
-            clinicsToSheetTables, exportSheetsCSV
+            clinicsToSheetTables, exportSheetsCSV, comboToString
         };
     })();
     </script>
 
     <script type="text/babel">
-        const { SHEET_CONFIG, SHOW_DEMO, DEFAULT_CLINICS, DRUGS, normalizeClinic, loadFromSheets, exportSheetsCSV } = window.ClinicData;
+        const { SHEET_CONFIG, SHOW_DEMO, DEFAULT_CLINICS, DRUGS, normalizeClinic, loadFromSheets, exportSheetsCSV, comboToString } = window.ClinicData;
 
         // Icons
         const Icons = {
@@ -1336,6 +1351,7 @@
         ];
 
         const DOSAGES = ['2.5mg', '5mg', '7.5mg', '10mg', '12.5mg', '15mg'];
+        // 基本轉換方案；資料裡出現的其他組合（例如 2.5mg+5mg+7.5mg）會自動加進下拉選單
         const COMBOS = ['2.5mg+5mg', '5mg+7.5mg', '7.5mg+10mg', '10mg+12.5mg', '12.5mg+15mg'];
         const EMPTY_CART = { '2.5mg': 0, '5mg': 0, '7.5mg': 0, '10mg': 0, '12.5mg': 0, '15mg': 0 };
 
@@ -1424,6 +1440,8 @@
                 dataSheetError: '（Google Sheets 讀取失敗，已改用內建資料）',
                 exportCsv: '匯出 CSV（給 Google Sheets）',
                 maxMonths: (n) => `限購 ${n} 個月`,
+                packageLabel: '套組',
+                comboDetail: (c) => Object.entries(c).map(([d, m]) => `${d}×${m}個月`).join(' + '),
                 status: { limited: '限制接單', paused: '暫停接單', returning: '僅限舊客' },
                 calcNotes: {
                     base3x2: '基於3個月方案 x 2',
@@ -1525,6 +1543,8 @@
                 dataSheetError: '(Google Sheets failed to load; using built-in data)',
                 exportCsv: 'Export CSV (for Google Sheets)',
                 maxMonths: (n) => `Max ${n} mo.`,
+                packageLabel: 'Package',
+                comboDetail: (c) => Object.entries(c).map(([d, m]) => `${d}×${m}mo`).join(' + '),
                 status: { limited: 'Limited orders', paused: 'Orders paused', returning: 'Returning patients only' },
                 calcNotes: {
                     base3x2: 'Based on 3-Month Plan x 2',
@@ -1695,7 +1715,7 @@
                 return `${months} ${t.months}`;
             };
 
-            const dosageLabel = (d) => d.replace('+', ' + ');
+            const dosageLabel = (d) => d.split('+').join(' + ');
 
             const getLocationName = (clinic) => {
                 if (!clinic.locations || clinic.locations.length === 0 || region === 'online') {
@@ -1907,7 +1927,8 @@
                     totalPrice: calculateTotal(p.price, p.months),
                     drugPriceOnly: p.price,
                     isCalculated: false,
-                    ...(isCombo ? { calculationNote: t.calcNotes.mixed } : {})
+                    ...(isCombo ? { calculationNote: p.combo ? t.comboDetail(p.combo) : t.calcNotes.mixed } : {}),
+                    ...(p.combo ? { comboNote: t.comboDetail(p.combo) } : {})
                 });
 
                 if (targetDuration === 'all') {
@@ -2069,37 +2090,46 @@
                     } else {
                         const breakdownArr = [];
                         const tempCart = { ...cart };
-                        const COMBO_KEYS = [
-                            ['2.5mg', '5mg', '2.5mg+5mg', t.combo2550],
-                            ['5mg', '7.5mg', '5mg+7.5mg', t.combo5075],
-                            ['7.5mg', '10mg', '7.5mg+10mg', t.combo75100],
-                            ['10mg', '12.5mg', '10mg+12.5mg', t.combo100125],
-                            ['12.5mg', '15mg', '12.5mg+15mg', t.combo125150]
-                        ];
-
-                        COMBO_KEYS.forEach(([doseA, doseB, comboKey, label]) => {
-                            if (tempCart[doseA] >= 1 && tempCart[doseB] >= 1) {
-                                let comboData = activePrices[comboKey];
-                                if (!comboData) return;
-                                comboData = filterPricesByUserType(comboData);
-                                const twoMonthCombo = comboData.find(p => p.months === 2);
-                                if (!twoMonthCombo) return;
-                                const pairs = Math.min(tempCart[doseA], tempCart[doseB]);
-                                const optA = calculateOptimalCombination(clinic, doseA, 1, activePrices);
-                                const optB = calculateOptimalCombination(clinic, doseB, 1, activePrices);
-                                if (optA && optB) {
-                                    const indivTotal = (optA.cost + optB.cost) * pairs;
-                                    const bundleTotal = twoMonthCombo.price * pairs;
-                                    if (bundleTotal < indivTotal) {
-                                        totalMeds += bundleTotal;
-                                        breakdownArr.push(`${label} x ${pairs}`);
-                                        bundleApplied = true;
-                                        tempCart[doseA] -= pairs;
-                                        tempCart[doseB] -= pairs;
-                                    }
+                        // 套組 / 轉換方案：資料有 combo 欄位就照它的內容；沒有的話平均分配（只採用整數月份）
+                        const packages = [];
+                        Object.entries(activePrices).forEach(([key, plans]) => {
+                            if (!key.includes('+')) return;
+                            const doses = key.split('+');
+                            filterPricesByUserType(plans).forEach(pl => {
+                                let comp = pl.combo;
+                                if (!comp) {
+                                    const each = pl.months / doses.length;
+                                    if (!Number.isInteger(each) || each < 1) return;
+                                    comp = Object.fromEntries(doses.map(d => [d, each]));
                                 }
-                            }
+                                packages.push({ key, plan: pl, comp, label: pl.combo ? `${t.packageLabel}(${t.comboDetail(pl.combo)})` : dosageLabel(key) });
+                            });
                         });
+                        const individualCost = (comp) => {
+                            let sum = 0;
+                            for (const [d, m] of Object.entries(comp)) {
+                                const o = calculateOptimalCombination(clinic, d, m, activePrices);
+                                if (!o) return null;
+                                sum += o.cost;
+                            }
+                            return sum;
+                        };
+                        const used = {};
+                        for (let guard = 0; guard < 24; guard++) {
+                            let best = null;
+                            packages.forEach(pk => {
+                                if (!Object.entries(pk.comp).every(([d, m]) => (tempCart[d] || 0) >= m)) return;
+                                const ind = individualCost(pk.comp);
+                                const saving = ind === null ? Infinity : ind - pk.plan.price; // 單買買不到 → 只能用套組
+                                if (saving > 0 && (!best || saving > best.saving)) best = { pk, saving };
+                            });
+                            if (!best) break;
+                            totalMeds += best.pk.plan.price;
+                            Object.entries(best.pk.comp).forEach(([d, m]) => { tempCart[d] -= m; });
+                            used[best.pk.label] = (used[best.pk.label] || 0) + 1;
+                            bundleApplied = true;
+                        }
+                        Object.entries(used).forEach(([label, n]) => breakdownArr.push(`${label} x ${n}`));
 
                         Object.entries(tempCart).forEach(([dosage, months]) => {
                             if (months <= 0) return;
@@ -2311,6 +2341,7 @@
                                                     {item.months !== 1 && activeDuration === 'all' && (
                                                         <span className="text-[10px] text-stone-500 font-sans whitespace-nowrap mt-0.5">{formatLocal(item.totalPrice / item.months)}{t.perMonth}</span>
                                                     )}
+                                                    {item.comboNote && <span className="text-[9px] text-stone-400 font-sans text-right mt-0.5">{item.comboNote}</span>}
                                                     {item.isCalculated && <span className="text-[9px] uppercase text-stone-300 border border-stone-200 px-1 font-sans mt-1" title={item.calculationNote}>{t.est}</span>}
                                                 </div>
                                             );
@@ -2356,6 +2387,15 @@
                 </>
             );
 
+            const doseNum = (d) => parseFloat(d);
+            const comboOptions = (() => {
+                const set = new Set(COMBOS);
+                clinics.forEach(c => Object.values(c.products || {}).forEach(p => {
+                    ['prices', 'offlinePrices'].forEach(k => Object.keys(p[k] || {}).forEach(key => { if (key.includes('+')) set.add(key); }));
+                }));
+                return [...set].sort((a, b) => a.split('+').length - b.split('+').length || doseNum(a) - doseNum(b));
+            })();
+
             const renderDosageSelect = () => (
                 <div className="custom-select-wrapper">
                     <select className="custom-select" value={activeDosage} onChange={(e) => setActiveDosage(e.target.value)}>
@@ -2363,7 +2403,7 @@
                             {DOSAGES.map(d => <option key={d} value={d}>{d}</option>)}
                         </optgroup>
                         <optgroup label={t.transitPlan}>
-                            {COMBOS.map(combo => <option key={combo} value={combo}>{dosageLabel(combo)}</option>)}
+                            {comboOptions.map(combo => <option key={combo} value={combo}>{dosageLabel(combo)}</option>)}
                         </optgroup>
                     </select>
                 </div>
@@ -2782,7 +2822,7 @@
                                                                 {isBestPrice && <div className="absolute top-0 right-0 bg-gold-400 text-white text-[10px] font-bold uppercase tracking-widest px-3 py-1 font-sans rounded-bl-sm">{t.bestValue}</div>}
                                                                 <div className="mb-5 md:mb-6 min-w-0">
                                                                     <div className="flex justify-between items-start mb-2 min-w-0 gap-2">
-                                                                        <span className="font-serif italic text-stone-600 text-lg flex-1 min-w-0 break-words leading-tight">{item.label}</span>
+                                                                        <span className="font-serif italic text-stone-600 text-lg flex-1 min-w-0 break-words leading-tight">{item.label}{item.comboNote && <span className="block not-italic font-sans text-[10px] text-stone-400 mt-0.5">{item.comboNote}</span>}</span>
                                                                         <div className="flex flex-col items-end gap-1 shrink-0">
                                                                             {item.isCalculated && <span className="text-[10px] uppercase text-stone-300 border border-stone-200 px-1 font-sans">{t.est}</span>}
                                                                             {item.months === 0.5 && <span className="text-[10px] text-red-400 border border-red-200 bg-red-50 px-1 font-sans">{t.firstTime}</span>}
