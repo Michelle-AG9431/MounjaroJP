@@ -1063,7 +1063,7 @@
                     id,
                     name: { zh: String(r.name_zh || r.name_en || id), en: String(r.name_en || r.name_zh || id) },
                     link: String(r.link || ''),
-                    locations: splitList(r.locations, ','),
+                    locations: splitList(r.locations, ',').map(l => /^(nationwide|全國|全国|全日本|japan)$/i.test(l) ? 'nationwide' : l),
                     tags,
                     offlineOnly: toBool(r.offline_only),
                     hasPrescription: toBool(r.has_prescription),
@@ -1142,7 +1142,8 @@
         async function loadFromSheets(cfg) {
             if (!cfg || !cfg.enabled || !cfg.publishedId) throw new Error('Sheets not configured');
             if (typeof Papa === 'undefined') throw new Error('PapaParse not loaded');
-            const urlFor = (gid) => `https://docs.google.com/spreadsheets/d/e/${cfg.publishedId}/pub?gid=${gid}&single=true&output=csv&_=${Date.now()}`;
+            const pubId = String(cfg.publishedId).trim().replace(/^.*\/d\/e\//, '').replace(/\/.*$/, '');
+            const urlFor = (gid) => `https://docs.google.com/spreadsheets/d/e/${pubId}/pub?gid=${gid}&single=true&output=csv&_=${Date.now()}`;
             const fetchTable = async (name) => {
                 const gid = cfg.gids[name];
                 if (isBlank(gid)) return [];
@@ -1663,6 +1664,9 @@
                 if (!clinic.locations || clinic.locations.length === 0 || region === 'online') {
                     return lang === 'zh' ? '線上' : 'Online';
                 }
+                if (clinic.locations.includes('nationwide')) {
+                    return lang === 'zh' ? '全國' : 'Nationwide';
+                }
                 return clinic.locations.map(locId => {
                     const regionData = REGIONS.find(r => r.id === locId);
                     if (!regionData) return locId;
@@ -1670,7 +1674,9 @@
                 }).join(' / ');
             };
 
-            const isOfflineFor = (clinic) => region !== 'all' && region !== 'online' && clinic.locations && clinic.locations.includes(region);
+            // locations 含 'nationwide'（全國連鎖）時，視為每個地區都有實體診所
+            const hasLocation = (clinic, regionId) => !!(clinic.locations && (clinic.locations.includes(regionId) || clinic.locations.includes('nationwide')));
+            const isOfflineFor = (clinic) => region !== 'all' && region !== 'online' && hasLocation(clinic, region);
 
             const getRegFee = (clinic) => {
                 let baseFee = 0;
@@ -1702,7 +1708,7 @@
                 if (userRegion === 'all' || userRegion === 'online') {
                     shippingCost = (clinic.shipping_rules && clinic.shipping_rules.default) ? clinic.shipping_rules.default : clinic.fees.shippingNum;
                 } else {
-                    if (clinic.locations && clinic.locations.includes(userRegion)) return 0;
+                    if (hasLocation(clinic, userRegion)) return 0;
                     if (clinic.shipping_rules) {
                         shippingCost = clinic.shipping_rules[userRegion] || clinic.shipping_rules.default || clinic.fees.shippingNum;
                     } else {
@@ -1923,7 +1929,7 @@
                 if (needPrescription && !c.hasPrescription) return false;
                 if (region === 'online' && c.offlineOnly) return false;
                 if (region !== 'all' && region !== 'online' && c.offlineOnly) {
-                    if (!c.locations || !c.locations.includes(region)) return false;
+                    if (!hasLocation(c, region)) return false;
                 }
                 return true;
             });
