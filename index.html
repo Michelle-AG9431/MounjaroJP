@@ -2473,26 +2473,20 @@
                         </div>
                     )}
 
-                    {/* 第一列：自用藥物限量表（置中）+ 中文/EN（靠右） */}
-                    <div className="grid grid-cols-[1fr_minmax(0,auto)_1fr] items-center gap-2 mb-3 md:mb-4 relative z-40">
-                        <div></div>
-                        <a href="https://web.customs.gov.tw/taipei/singlehtml/3392?cntId=cus2_3392_3392_1347" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 text-[11px] text-gold-700 bg-gold-50 border border-gold-200 px-3 md:px-4 py-1.5 md:py-2 rounded-full hover:bg-gold-100 transition-colors font-sans font-bold shadow-sm min-w-0 max-w-full justify-self-center">
-                            <Icons.Info size={12} className="shrink-0"/> <span className="truncate">{t.customsLink}</span> <Icons.ExternalLink size={10} className="shrink-0"/>
-                        </a>
-                        <div className="flex gap-3 md:gap-4 items-center justify-self-end">
+                    {/* 頂部列：模式切換（左）+ 中文/EN（右） */}
+                    <div className="flex justify-between items-center gap-2 mb-4 md:mb-6 relative z-40">
+                        <div className="flex gap-1.5 md:gap-2 min-w-0">
+                            <button onClick={() => setMode('standard')} className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-6 py-2 rounded-full text-xs md:text-sm font-sans whitespace-nowrap transition-all shadow-sm ${mode === 'standard' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
+                                <Icons.Grid /> {t.modeStandard}
+                            </button>
+                            <button onClick={() => setMode('calculator')} className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-6 py-2 rounded-full text-xs md:text-sm font-sans whitespace-nowrap transition-all shadow-sm ${mode === 'calculator' ? 'bg-gold-500 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
+                                <Icons.Calc /> {t.modeCalculator}
+                            </button>
+                        </div>
+                        <div className="flex gap-3 md:gap-4 items-center shrink-0">
                             <button onClick={() => setLang('zh')} className={`lang-btn ${lang === 'zh' ? 'active' : ''}`}>中文</button>
                             <button onClick={() => setLang('en')} className={`lang-btn ${lang === 'en' ? 'active' : ''}`}>EN</button>
                         </div>
-                    </div>
-
-                    {/* 第二列：模式切換 */}
-                    <div className="flex justify-center gap-2 mb-4 md:mb-6 relative z-40">
-                        <button onClick={() => setMode('standard')} className={`flex items-center justify-center gap-2 px-6 py-2 rounded-full text-sm font-sans transition-all shadow-sm ${mode === 'standard' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
-                            <Icons.Grid /> {t.modeStandard}
-                        </button>
-                        <button onClick={() => setMode('calculator')} className={`flex items-center justify-center gap-2 px-6 py-2 rounded-full text-sm font-sans transition-all shadow-sm ${mode === 'calculator' ? 'bg-gold-500 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
-                            <Icons.Calc /> {t.modeCalculator}
-                        </button>
                     </div>
 
                     {/* 【間距】標題區塊下方 */}
@@ -2862,6 +2856,9 @@
                     )}
 
                     <footer className="mt-20 pt-10 border-t border-stone-200 text-center text-stone-400 max-w-[800px] mx-auto">
+                        <a href="https://web.customs.gov.tw/taipei/singlehtml/3392?cntId=cus2_3392_3392_1347" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 text-[11px] text-gold-700 bg-gold-50 border border-gold-200 px-4 py-2 rounded-full hover:bg-gold-100 transition-colors font-sans font-bold shadow-sm max-w-full mb-4">
+                            <Icons.Info size={12} className="shrink-0"/> <span className="truncate">{t.customsLink}</span> <Icons.ExternalLink size={10} className="shrink-0"/>
+                        </a>
                         <p className="font-serif italic text-sm mb-2">{t.footerNote} {rateDate && `(${t.rateDateLabel}: ${rateDate})`}</p>
                         <p className="font-sans text-[10px]">
                             {dataSource.type === 'sheet' ? t.dataSheet : t.dataLocal}
