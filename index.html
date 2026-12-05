@@ -195,6 +195,7 @@
         //   zepbound: { prices, tieredPrices, offlinePrices, offlineTieredPrices } → Zepbound
         //   診所只有 Zepbound：不寫頂層 prices，只寫 zepbound 即可
         //   掛號費、運費、處方籤等費用由兩種藥品共用
+        //   限購月數：maxTotalMonths = 兩種藥共用；mounjaroMaxMonths / zepbound.maxTotalMonths = 個別藥品（優先）
         // ---------------------------------------------------------------
         const DEFAULT_CLINICS = [
             {
@@ -1013,11 +1014,13 @@
             const mounjaro = {};
             PRICE_KEYS.forEach(k => { if (c[k]) mounjaro[k] = c[k]; });
             const products = {};
+            if (c.mounjaroMaxMonths !== undefined) mounjaro.maxTotalMonths = c.mounjaroMaxMonths;
             if (hasAnyPrice(mounjaro)) products.mounjaro = mounjaro;
             if (hasAnyPrice(c.zepbound)) products.zepbound = c.zepbound;
             const out = { ...c, products };
             PRICE_KEYS.forEach(k => delete out[k]);
             delete out.zepbound;
+            delete out.mounjaroMaxMonths;
             return out;
         }
 
@@ -1074,6 +1077,8 @@
                     updatedAt: String(r.updated_at || ''),
                     products: {},
                 };
+                // 個別藥品限購月數（空白 = 沿用 max_total_months）
+                const perDrugMax = { mounjaro: toNum(r.max_months_mounjaro), zepbound: toNum(r.max_months_zepbound) };
                 const opt = (key, val) => { if (val !== undefined) c[key] = val; };
                 opt('freeShippingMinMonths', toNum(r.free_shipping_min_months));
                 opt('maxTotalMonths', toNum(r.max_total_months));
@@ -1087,6 +1092,7 @@
                 const sAmt = toNum(r.shipping_surcharge);
                 if (sMin !== undefined && sAmt) c.shippingSurcharge = { minMonths: sMin, amount: sAmt };
 
+                c._perDrugMax = perDrugMax;
                 byId[id] = c;
                 order.push(id);
             });
@@ -1134,7 +1140,11 @@
             });
 
             return order.map(id => byId[id]).map(c => {
-                Object.keys(c.products).forEach(d => { if (!hasAnyPrice(c.products[d])) delete c.products[d]; });
+                Object.keys(c.products).forEach(d => {
+                    if (!hasAnyPrice(c.products[d])) { delete c.products[d]; return; }
+                    if (c._perDrugMax[d] !== undefined) c.products[d].maxTotalMonths = c._perDrugMax[d];
+                });
+                delete c._perDrugMax;
                 return c;
             }).filter(c => Object.keys(c.products).length > 0);
         }
@@ -1165,7 +1175,8 @@
             'shipping', 'free_shipping', 'free_shipping_min_months',
             'shipping_surcharge_min_months', 'shipping_surcharge',
             'max_total_months', 'min_total_months', 'allow_cross_dose_tier', 'single_use_plans',
-            'demo', 'tags_zh', 'tags_en', 'updated_at', 'memo'
+            'demo', 'tags_zh', 'tags_en', 'updated_at', 'memo',
+            'max_months_mounjaro', 'max_months_zepbound'
         ];
         const PRICE_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'months', 'price', 'type'];
         const TIER_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'tier', 'unit_price'];
@@ -1194,7 +1205,9 @@
                     demo: b(c.demo),
                     tags_zh: (c.tags || []).map(t => t.zh).join(' | '),
                     tags_en: (c.tags || []).map(t => t.en).join(' | '),
-                    updated_at: '', memo: f.note ? f.note.zh : ''
+                    updated_at: '', memo: f.note ? f.note.zh : '',
+                    max_months_mounjaro: v(c.products && c.products.mounjaro && c.products.mounjaro.maxTotalMonths),
+                    max_months_zepbound: v(c.products && c.products.zepbound && c.products.zepbound.maxTotalMonths),
                 });
                 Object.entries(c.products || {}).forEach(([drug, p]) => {
                     [['prices', 'online'], ['offlinePrices', 'offline']].forEach(([key, channel]) => {
@@ -1390,6 +1403,7 @@
                 dataLocal: '資料來源：內建資料',
                 dataSheetError: '（Google Sheets 讀取失敗，已改用內建資料）',
                 exportCsv: '匯出 CSV（給 Google Sheets）',
+                maxMonths: (n) => `限購 ${n} 個月`,
                 calcNotes: {
                     base3x2: '基於3個月方案 x 2',
                     base2x3: '基於2個月方案 x 3',
@@ -1489,6 +1503,7 @@
                 dataLocal: 'Data: built-in',
                 dataSheetError: '(Google Sheets failed to load; using built-in data)',
                 exportCsv: 'Export CSV (for Google Sheets)',
+                maxMonths: (n) => `Max ${n} mo.`,
                 calcNotes: {
                     base3x2: 'Based on 3-Month Plan x 2',
                     base2x3: 'Based on 2-Month Plan x 3',
@@ -1730,6 +1745,13 @@
                 return prices.filter(p => p.type === 'initial' || !initialMonths.includes(p.months));
             };
 
+            // 限購月數：個別藥品設定優先，否則用診所共用設定
+            const getMaxMonths = (clinic, drug) => {
+                const p = clinic.products && clinic.products[drug];
+                if (p && p.maxTotalMonths) return p.maxTotalMonths;
+                return clinic.maxTotalMonths || null;
+            };
+
             const getActivePriceTables = (clinic, drug) => {
                 const product = clinic.products && clinic.products[drug];
                 if (!product) return null;
@@ -1782,6 +1804,7 @@
             const getSmartPrices = (clinic, dosage, targetDuration, drug) => {
                 const tables = getActivePriceTables(clinic, drug);
                 if (!tables) return [];
+                const maxM = getMaxMonths(clinic, drug);
                 const isOfflineRegion = isOfflineFor(clinic);
                 const activeTieredPrices = tables.tiered;
                 const activePrices = tables.prices;
@@ -1824,8 +1847,9 @@
                         };
                     };
 
-                    if (targetDuration === 'all') return [1, 2, 3, 6].map(formatTier);
+                    if (targetDuration === 'all') return [1, 2, 3, 6].filter(m => !maxM || m <= maxM).map(formatTier);
                     if (targetDuration === 0.5) return [];
+                    if (maxM && targetDuration > maxM) return [];
                     return [formatTier(targetDuration)];
                 }
 
@@ -1865,14 +1889,14 @@
                             mk(6, `6 ${t.months}`, t.calcNotes.base1x6)
                         ];
                     }
-                    if (clinic.maxTotalMonths) return prices.filter(p => p.months <= clinic.maxTotalMonths).map(formatData);
+                    if (maxM) return prices.filter(p => p.months <= maxM).map(formatData);
                     return prices.map(formatData);
                 }
 
                 const exactMatch = prices.find(p => p.months === targetDuration);
                 if (exactMatch) {
                     if (clinic.minTotalMonths && targetDuration < clinic.minTotalMonths) return [];
-                    if (clinic.maxTotalMonths && targetDuration > clinic.maxTotalMonths) return [];
+                    if (maxM && targetDuration > maxM) return [];
                     return [formatData(exactMatch)];
                 }
 
@@ -1906,7 +1930,7 @@
 
                 if (calculatedDrugPrice !== null) {
                     if (clinic.minTotalMonths && targetDuration < clinic.minTotalMonths) return [];
-                    if (clinic.maxTotalMonths && targetDuration > clinic.maxTotalMonths) return [];
+                    if (maxM && targetDuration > maxM) return [];
                     return [{
                         label: `${targetDuration} ${t.months} (${t.est})`,
                         price: calculatedDrugPrice,
@@ -1963,7 +1987,8 @@
                     const tables = getActivePriceTables(clinic, drug);
                     if (!tables) return;
                     if (clinic.minTotalMonths && totalSelectedMonths < clinic.minTotalMonths) return;
-                    if (clinic.maxTotalMonths && totalSelectedMonths > clinic.maxTotalMonths) return;
+                    const maxM = getMaxMonths(clinic, drug);
+                    if (maxM && totalSelectedMonths > maxM) return;
 
                     const isOfflineRegion = isOfflineFor(clinic);
                     const activeTieredPrices = tables.tiered;
@@ -2160,6 +2185,11 @@
                             <div className={`flex-wrap gap-2 ${expandedItems[cardKey] ? 'flex' : 'hidden'} md:flex mt-1 md:mt-0 min-w-0`}>
                                 {isCompare && <DrugDots clinic={clinic} />}
                                 {renderShippingBadge(clinic)}
+                                {drugs.filter(d => clinic.products && clinic.products[d] && getMaxMonths(clinic, d)).map(d => (
+                                    <span key={`max-${d}`} className="text-[10px] tracking-widest border border-red-200 text-red-500 bg-red-50 px-2 py-1 flex items-center gap-1 font-sans shrink-0">
+                                        {isCompare ? `${DRUG_META[d][lang]} ` : ''}{t.maxMonths(getMaxMonths(clinic, d))}
+                                    </span>
+                                ))}
                                 <span className="text-[10px] uppercase tracking-widest border border-stone-200 text-stone-400 px-2 py-1 font-sans shrink-0">{t.regFeeLabel}: {formatCurrency(getRegFee(clinic))}</span>
                                 {clinic.hasPrescription && (
                                     <span className="text-[10px] uppercase tracking-widest border border-gold-200 text-gold-700 bg-gold-50/60 px-2 py-1 flex items-center gap-1 font-sans shrink-0">
@@ -2628,7 +2658,7 @@
                                                                     {isCheaper && <span className={`ml-auto text-[9px] px-1.5 rounded-sm ${DRUG_META[d].cheaperTag}`}>▼ {t.cheaper}</span>}
                                                                 </div>
                                                                 {!carries && <span className="text-xs text-stone-400 font-sans">{t.notCarried}</span>}
-                                                                {carries && !res && <span className="text-xs text-stone-300 font-sans">{t.cannotCombine}</span>}
+                                                                {carries && !res && <span className="text-xs text-stone-400 font-sans">{getMaxMonths(clinic, d) && totalSelectedMonths > getMaxMonths(clinic, d) ? t.maxMonths(getMaxMonths(clinic, d)) : t.cannotCombine}</span>}
                                                                 {res && (
                                                                     <>
                                                                         <span className="font-sans text-xl md:text-2xl font-light tracking-tight text-stone-900 whitespace-nowrap">{formatLocal(res.total)}</span>
