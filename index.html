@@ -138,6 +138,9 @@
         }
         .custom-select:hover { border-color: #D4AF37; }
         .custom-select:focus { outline: none; border-color: #D4AF37; }
+        /* 精簡版下拉選單（篩選列用） */
+        .custom-select.sm { padding: 6px 22px 6px 10px; font-size: 0.8rem; border-radius: 6px; }
+        .custom-select-wrapper.sm::after { right: 8px; font-size: 0.7rem; }
 
         /* 未進貨欄位：反灰斜紋 */
         .na-stripes {
@@ -1369,6 +1372,9 @@
             zh: {
                 subtitle: '實體 & 線上診所精選',
                 drugLabel: '藥品',
+                drugMulti: '可複選',
+                filterShort: '篩選',
+                priceInfo: '總價含藥費＋掛號費＋運費＋處方籤費(若選)',
                 drugHint: '可同時選取兩種藥品，比較同一診所的價格',
                 compareTitle: '雙藥比價',
                 allPlans: '全部方案',
@@ -1395,8 +1401,8 @@
                 freeReg: '免掛號費',
                 footerNote: '價格僅供參考。',
                 rateDateLabel: '匯率基準日',
-                sortNote: '已按價格由低至高排序',
-                sortNoteCompare: '依兩種藥品中較低的價格排序',
+                sortNote: '價格由低至高',
+                sortNoteCompare: '依兩藥較低價格排序',
                 modeStandard: '標準比價',
                 modeCalculator: '自由組合計算機',
                 calcIntro: '輸入您需要的各劑量月份數，系統將自動計算最佳組合總價。',
@@ -1477,6 +1483,9 @@
             en: {
                 subtitle: 'Offline & Online Clinic Selection',
                 drugLabel: 'Product',
+                drugMulti: 'multi-select',
+                filterShort: 'Filters',
+                priceInfo: 'Totals incl. meds + reg. fee + shipping + Rx (if selected)',
                 drugHint: 'Select both to compare the two products at each clinic',
                 compareTitle: 'Side-by-side',
                 allPlans: 'All Plans',
@@ -1503,10 +1512,10 @@
                 freeReg: 'Free Reg.',
                 footerNote: 'Prices are for reference only.',
                 rateDateLabel: 'Exchange Rate Date',
-                sortNote: 'Sorted by Price (Low to High)',
-                sortNoteCompare: 'Sorted by the lower price of the two products',
-                modeStandard: 'Standard Mode',
-                modeCalculator: 'Custom Calculator',
+                sortNote: 'low to high',
+                sortNoteCompare: 'sorted by the cheaper product',
+                modeStandard: 'Standard',
+                modeCalculator: 'Calculator',
                 calcIntro: 'Enter duration for each dosage. System auto-applies bundle prices if available.',
                 calcDisclaimer: 'Note: If "New" is selected, calculator might use first-time prices. These are usually valid only once.',
                 calcTotal: 'Grand Total',
@@ -1559,7 +1568,7 @@
                 exportCsv: 'Export CSV (for Google Sheets)',
                 maxMonths: (n) => `Max ${n} mo.`,
                 packageLabel: 'Package',
-                twToggle: 'Compare with Taiwan',
+                twToggle: 'Compare with TW',
                 tw: 'Taiwan',
                 twSave: 'Save',
                 twMore: 'More',
@@ -2239,10 +2248,10 @@
 
             // ================= 共用元件 =================
 
-            const DrugSelector = ({ compact = false }) => (
-                <div className={`flex flex-col items-center ${compact ? 'gap-2' : 'gap-2'}`}>
-                    {!compact && <span className="text-[10px] uppercase tracking-[0.2em] text-stone-400 font-sans font-bold">{t.drugLabel}</span>}
-                    <div className="flex gap-2 md:gap-3 justify-center flex-wrap" role="group" aria-label={t.drugLabel}>
+            // 藥品切換：精簡的膠囊式按鈕，可複選
+            const DrugSelector = () => (
+                <div className="flex items-center gap-1.5 shrink-0">
+                    <div className="inline-flex rounded-full border border-stone-200 bg-white p-0.5 shadow-sm shrink-0" role="group" aria-label={t.drugLabel}>
                         {DRUGS.map(d => {
                             const on = drugs.includes(d);
                             const meta = DRUG_META[d];
@@ -2252,22 +2261,23 @@
                                     type="button"
                                     aria-pressed={on}
                                     onClick={() => toggleDrug(d)}
-                                    className={`flex items-center gap-2 px-4 md:px-5 py-2 rounded-full border text-sm font-sans font-bold transition-all ${on ? meta.btnOn : 'bg-white border-stone-200 text-stone-500 hover:border-stone-400'}`}
+                                    className={`flex items-center gap-1 px-2.5 md:px-4 py-1 md:py-1.5 rounded-full text-xs md:text-sm font-sans font-bold whitespace-nowrap transition-all ${on ? meta.btnOn.replace('shadow-md', '') : 'text-stone-400 hover:text-stone-700'}`}
                                 >
-                                    <span className={`w-4 h-4 rounded-full flex items-center justify-center border ${on ? 'bg-white/25 border-white/60' : 'border-stone-300'}`}>
-                                        {on && <Icons.Check size={10} />}
-                                    </span>
-                                    {lang === 'zh' && d === 'mounjaro' ? <span>猛健樂 <span className="font-normal opacity-80">Mounjaro</span></span> : meta.latin}
+                                    <span className={`w-3 h-3 rounded-full border flex items-center justify-center shrink-0 ${on ? 'border-white/70 bg-white/25' : 'border-stone-300'}`}>{on && <Icons.Check size={7} />}</span>
+                                    {lang === 'zh' && d === 'mounjaro' ? <>猛健樂<span className="hidden md:inline font-normal opacity-80 ml-1">Mounjaro</span></> : meta.latin}
                                 </button>
                             );
                         })}
                     </div>
-                    {!compact && <span className="text-[11px] text-stone-400 font-sans text-center">{t.drugHint}</span>}
-                    <button type="button" aria-pressed={showTW} onClick={() => setShowTW(v => !v)} className={`inline-flex items-center gap-1.5 text-[11px] font-sans transition-colors ${showTW ? 'text-red-600' : 'text-stone-400 hover:text-stone-600'}`}>
-                        <span className={`w-3 h-3 rounded-sm border flex items-center justify-center ${showTW ? 'bg-red-500 border-red-500 text-white' : 'border-stone-300'}`}>{showTW && <Icons.Check size={8} />}</span>
-                        {t.twToggle}
-                    </button>
+                    <span className={`text-[10px] text-stone-400 font-sans whitespace-nowrap ${lang === 'en' ? 'hidden sm:inline' : ''}`}>{t.drugMulti}</span>
                 </div>
+            );
+
+            const TWToggle = () => (
+                <button type="button" aria-pressed={showTW} onClick={() => setShowTW(v => !v)} className={`inline-flex items-center gap-1 text-[11px] font-sans whitespace-nowrap shrink-0 transition-colors ${showTW ? 'text-red-600 font-bold' : 'text-stone-400 hover:text-stone-600'}`}>
+                    <span className={`w-3 h-3 rounded-sm border flex items-center justify-center ${showTW ? 'bg-red-500 border-red-500 text-white' : 'border-stone-300'}`}>{showTW && <Icons.Check size={8} />}</span>
+                    {t.twToggle}
+                </button>
             );
 
             const DrugDots = ({ clinic }) => (
@@ -2426,23 +2436,25 @@
                 );
             };
 
-            const renderFilterSelects = () => (
+            const selCls = (sm) => `custom-select${sm ? ' sm' : ''}`;
+            const wrapCls = (sm) => `custom-select-wrapper${sm ? ' sm' : ''}`;
+            const renderFilterSelects = (sm) => (
                 <>
-                    <div className="custom-select-wrapper">
-                        <select className="custom-select" value={userType} onChange={(e) => setUserType(e.target.value)}>
+                    <div className={wrapCls(sm)}>
+                        <select className={`${selCls(sm)} ${userType !== 'new' ? 'border-gold-400 font-bold' : ''}`} value={userType} onChange={(e) => setUserType(e.target.value)}>
                             <option value="new">{t.userNew}</option>
                             <option value="returning">{t.userReturning}</option>
                         </select>
                     </div>
-                    <div className="custom-select-wrapper">
-                        <select className="custom-select" value={chineseFilter ? 'chinese' : 'all'} onChange={(e) => setChineseFilter(e.target.value === 'chinese')}>
+                    <div className={wrapCls(sm)}>
+                        <select className={`${selCls(sm)} ${chineseFilter ? 'border-gold-400 font-bold' : ''}`} value={chineseFilter ? 'chinese' : 'all'} onChange={(e) => setChineseFilter(e.target.value === 'chinese')}>
                             <option value="all">{t.filterAll}</option>
                             <option value="chinese">{t.filterChinese}</option>
                         </select>
                     </div>
-                    <div className="custom-select-wrapper">
+                    <div className={wrapCls(sm)}>
                         <select
-                            className={`custom-select ${needPrescription ? 'bg-gold-50 border-gold-400 font-bold text-stone-900' : ''}`}
+                            className={`${selCls(sm)} ${needPrescription ? 'bg-gold-50 border-gold-400 font-bold text-stone-900' : ''}`}
                             value={needPrescription ? 'true' : 'false'}
                             onChange={(e) => setNeedPrescription(e.target.value === 'true')}
                         >
@@ -2450,12 +2462,32 @@
                             <option value="true">{t.rxNeed}</option>
                         </select>
                     </div>
-                    <div className="custom-select-wrapper">
-                        <select className="custom-select bg-gold-100/30 border-gold-200 text-stone-700" value={region} onChange={(e) => setRegion(e.target.value)}>
+                    <div className={wrapCls(sm)}>
+                        <select className={`${selCls(sm)} ${region !== 'all' ? 'border-gold-400 font-bold' : ''}`} value={region} onChange={(e) => setRegion(e.target.value)}>
                             {REGIONS.map(r => <option key={r.id} value={r.id}>{lang === 'zh' ? r.zh : r.en}</option>)}
                         </select>
                     </div>
                 </>
+            );
+
+            // 已更改的篩選數量（顯示在手機「篩選」按鈕上）
+            const activeFilterCount = (userType !== 'new' ? 1 : 0) + (chineseFilter ? 1 : 0) + (needPrescription ? 1 : 0) + (region !== 'all' ? 1 : 0);
+            const activeFilterSummary = [
+                userType !== 'new' ? t.userReturning : null,
+                chineseFilter ? t.filterChinese : null,
+                needPrescription ? t.rxNeed : null,
+                region !== 'all' ? (lang === 'zh' ? REGIONS.find(r => r.id === region).zh.split(' ')[0] : REGIONS.find(r => r.id === region).en) : null,
+            ].filter(Boolean).join('・');
+
+            const FilterButton = ({ className = '' }) => (
+                <button
+                    type="button"
+                    onClick={() => setShowMobileFilters(true)}
+                    className={`flex items-center justify-center gap-1 border px-2.5 py-1.5 rounded-md font-sans font-bold text-xs whitespace-nowrap active:bg-stone-50 ${activeFilterCount ? 'bg-gold-50 border-gold-400 text-gold-800' : 'bg-white border-stone-300 text-stone-700'} ${className}`}
+                >
+                    <Icons.Filter size={13}/> {t.filterShort}
+                    {activeFilterCount > 0 && <span className="ml-0.5 bg-gold-500 text-white rounded-full w-4 h-4 text-[9px] flex items-center justify-center">{activeFilterCount}</span>}
+                </button>
             );
 
             const doseNum = (d) => parseFloat(d);
@@ -2467,9 +2499,9 @@
                 return [...set].sort((a, b) => a.split('+').length - b.split('+').length || doseNum(a) - doseNum(b));
             })();
 
-            const renderDosageSelect = () => (
-                <div className="custom-select-wrapper">
-                    <select className="custom-select" value={activeDosage} onChange={(e) => setActiveDosage(e.target.value)}>
+            const renderDosageSelect = (sm) => (
+                <div className={wrapCls(sm)}>
+                    <select className={selCls(sm)} value={activeDosage} onChange={(e) => setActiveDosage(e.target.value)}>
                         <optgroup label={t.dosageLabel}>
                             {DOSAGES.map(d => <option key={d} value={d}>{d}</option>)}
                         </optgroup>
@@ -2480,9 +2512,9 @@
                 </div>
             );
 
-            const renderDurationSelect = () => (
-                <div className="custom-select-wrapper">
-                    <select className="custom-select" value={activeDuration} onChange={(e) => setActiveDuration(e.target.value === 'all' ? 'all' : parseFloat(e.target.value))}>
+            const renderDurationSelect = (sm) => (
+                <div className={wrapCls(sm)}>
+                    <select className={selCls(sm)} value={activeDuration} onChange={(e) => setActiveDuration(e.target.value === 'all' ? 'all' : parseFloat(e.target.value))}>
                         <option value="all">{t.allPlans}</option>
                         <option value="0.5">0.5 {t.month}</option>
                         <option value="1">1 {t.month}</option>
@@ -2557,40 +2589,22 @@
                                         <Icons.X size={24}/>
                                     </button>
                                 </div>
-                                <div className="space-y-6">
-                                    <div>
-                                        <label className="block text-xs font-bold text-stone-400 uppercase tracking-wider mb-2">{t.drugLabel}</label>
-                                        <DrugSelector compact />
-                                    </div>
-                                    <div className="space-y-3">
-                                        <label className="block text-xs font-bold text-stone-400 uppercase tracking-wider">{t.filterLabel}</label>
-                                        {renderFilterSelects()}
-                                    </div>
-                                    {mode === 'standard' && (
-                                        <>
-                                            <div>
-                                                <label className="block text-xs font-bold text-stone-400 uppercase tracking-wider mb-2">{t.dosageLabel}</label>
-                                                {renderDosageSelect()}
-                                            </div>
-                                            <div>
-                                                <label className="block text-xs font-bold text-stone-400 uppercase tracking-wider mb-2">{t.durationLabel}</label>
-                                                {renderDurationSelect()}
-                                            </div>
-                                        </>
-                                    )}
-                                    <button onClick={() => setShowMobileFilters(false)} className="w-full bg-stone-900 text-white py-3 rounded-lg font-sans font-bold mt-4 shadow-lg active:scale-95 transition-transform">{t.applyFilter}</button>
+                                <div className="space-y-3">
+                                    <label className="block text-xs font-bold text-stone-400 uppercase tracking-wider">{t.userTypeLabel} / {t.filterLabel} / {t.rxFilterLabel} / {t.regionLabel}</label>
+                                    {renderFilterSelects()}
+                                    <button onClick={() => setShowMobileFilters(false)} className="w-full bg-stone-900 text-white py-3 rounded-lg font-sans font-bold !mt-6 shadow-lg active:scale-95 transition-transform">{t.applyFilter}</button>
                                 </div>
                             </div>
                         </div>
                     )}
 
                     {/* 頂部列：模式切換（左）+ 中文/EN（右） */}
-                    <div className="flex justify-between items-center gap-2 mb-4 md:mb-6 relative z-40">
+                    <div className="flex justify-between items-center gap-2 mb-2 md:mb-4 relative z-40">
                         <div className="flex gap-1.5 md:gap-2 min-w-0">
-                            <button onClick={() => setMode('standard')} className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-6 py-2 rounded-full text-xs md:text-sm font-sans whitespace-nowrap transition-all shadow-sm ${mode === 'standard' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
+                            <button onClick={() => setMode('standard')} className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-1.5 rounded-full text-xs md:text-sm font-sans whitespace-nowrap transition-all shadow-sm ${mode === 'standard' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
                                 <Icons.Grid /> {t.modeStandard}
                             </button>
-                            <button onClick={() => setMode('calculator')} className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-6 py-2 rounded-full text-xs md:text-sm font-sans whitespace-nowrap transition-all shadow-sm ${mode === 'calculator' ? 'bg-gold-500 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
+                            <button onClick={() => setMode('calculator')} className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-1.5 rounded-full text-xs md:text-sm font-sans whitespace-nowrap transition-all shadow-sm ${mode === 'calculator' ? 'bg-gold-500 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
                                 <Icons.Calc /> {t.modeCalculator}
                             </button>
                         </div>
@@ -2600,65 +2614,45 @@
                         </div>
                     </div>
 
-                    {/* 【間距】標題區塊下方 */}
-                    <header className="text-center mb-3 md:mb-5 min-w-0">
-                        <h1 className="font-display text-2xl md:text-3xl tracking-widest text-stone-900 uppercase mb-1">{pageTitle}</h1>
-                        <p className="font-serif text-xs text-stone-500 italic">{isCompare ? `${t.compareTitle} · ` : ''}{t.subtitle}</p>
+                    {/* 標題 */}
+                    <header className="text-center mb-2 md:mb-4 min-w-0">
+                        <h1 className="font-display text-xl md:text-3xl tracking-widest text-stone-900 uppercase leading-tight">{pageTitle}</h1>
+                        <p className="font-serif text-[10px] md:text-xs text-stone-500 italic">{isCompare ? `${t.compareTitle} · ` : ''}{t.subtitle}</p>
                     </header>
 
-                    {/* 藥品選擇 */}
-                    {/* 【間距】藥品按鈕下方 */}
-                    <div className="mb-3 md:mb-5">
-                        <DrugSelector />
+                    {/* 操作列（捲動時固定在頂部）：藥品 + 台灣比價 / 篩選條件 */}
+                    <div className="sticky top-0 z-30 -mx-4 md:mx-0 px-4 md:px-2 py-2 mb-2 md:mb-3 bg-[#FAFAF9]/95 backdrop-blur-sm border-b border-stone-200 shadow-sm space-y-2 min-w-0">
+                        <div className="flex items-center justify-between gap-2 min-w-0">
+                            <DrugSelector />
+                            <TWToggle />
+                        </div>
+                        {/* 電腦版：所有篩選直接列出 */}
+                        <div className={`hidden md:grid gap-2 ${mode === 'standard' ? 'grid-cols-6' : 'grid-cols-4'}`}>
+                            {renderFilterSelects(true)}
+                            {mode === 'standard' && renderDosageSelect(true)}
+                            {mode === 'standard' && renderDurationSelect(true)}
+                        </div>
+                        {/* 手機版：劑量、月數直接選；其他收進「篩選」 */}
+                        {mode === 'standard' ? (
+                            <div className="grid md:hidden grid-cols-[1fr_1fr_auto] gap-2 min-w-0">
+                                {renderDosageSelect(true)}
+                                {renderDurationSelect(true)}
+                                <FilterButton />
+                            </div>
+                        ) : (
+                            <div className="flex md:hidden items-center justify-between gap-2 min-w-0">
+                                <span className="text-[10px] text-stone-400 font-sans truncate">{activeFilterSummary}</span>
+                                <FilterButton />
+                            </div>
+                        )}
+                        {mode === 'standard' && activeFilterSummary && <p className="md:hidden text-[10px] text-gold-700 font-sans truncate">{activeFilterSummary}</p>}
                     </div>
-
-                    {/* Standard Mode - Sticky Bar */}
-                    {mode === 'standard' && (
-                        <div className="mb-4 md:mb-6 sticky top-0 z-30 bg-[#FAFAF9]/95 backdrop-blur-sm py-2 md:py-3 border-b border-stone-200 transition-all shadow-sm max-w-[800px] mx-auto min-w-0">
-                            <div className="hidden md:grid grid-cols-6 gap-3 px-1">
-                                {renderFilterSelects()}
-                                {renderDosageSelect()}
-                                {renderDurationSelect()}
-                            </div>
-                            <div className="flex md:hidden items-center justify-between gap-3 px-1 w-full min-w-0">
-                                <div className="flex-1 flex flex-col justify-center min-w-0 pr-2">
-                                    <span className="text-[10px] uppercase text-stone-400 tracking-wider font-bold truncate block w-full">{drugSummary} {needPrescription ? (lang === 'zh' ? '• (需處方)' : '• (Rx)') : ''}</span>
-                                    <span className="font-serif text-stone-800 text-lg leading-tight truncate block w-full">
-                                        {activeDosage.replace('+', ' & ')} • {activeDuration === 'all' ? t.allPlans : getLabel(activeDuration)}
-                                    </span>
-                                </div>
-                                <button
-                                    onClick={() => setShowMobileFilters(true)}
-                                    className={`flex items-center gap-2 border px-4 py-2 rounded-lg shadow-sm font-sans font-bold text-sm shrink-0 active:bg-stone-50 ${needPrescription ? 'bg-gold-50 border-gold-300 text-gold-700' : 'bg-white border-stone-300 text-stone-700'}`}
-                                >
-                                    <Icons.Filter size={16}/> {t.mobileFilterBtn}
-                                </button>
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Calculator Mode Controls */}
-                    {mode === 'calculator' && (
-                        <div className="mb-8 max-w-[800px] mx-auto min-w-0">
-                            <div className="hidden md:grid grid-cols-4 gap-4 px-1 mb-8">
-                                {renderFilterSelects()}
-                            </div>
-                            <div className="md:hidden flex justify-end mb-4 w-full min-w-0">
-                                <button
-                                    onClick={() => setShowMobileFilters(true)}
-                                    className={`flex items-center gap-2 border px-4 py-2 rounded-lg shadow-sm font-sans font-bold text-sm w-full justify-center shrink-0 ${needPrescription ? 'bg-gold-50 border-gold-300 text-gold-700' : 'bg-white border-stone-300 text-stone-700'}`}
-                                >
-                                    <Icons.Filter size={16}/> {t.mobileFilterBtn}
-                                </button>
-                            </div>
-                        </div>
-                    )}
 
                     {/* Content - Calculator */}
                     {mode === 'calculator' && (
                         <div className="animate-fade-up max-w-[800px] mx-auto min-w-0">
-                            <div className="bg-white border border-gold-200 rounded-xl p-6 md:p-8 shadow-sm mb-12 min-w-0">
-                                <div className="flex flex-col md:flex-row md:justify-between md:items-start mb-8 gap-6 min-w-0">
+                            <div className="bg-white border border-gold-200 rounded-xl p-4 md:p-6 shadow-sm mb-6 md:mb-8 min-w-0">
+                                <div className="flex flex-col md:flex-row md:justify-between md:items-start mb-4 md:mb-6 gap-3 md:gap-6 min-w-0">
                                     <div className="order-1 flex-1 min-w-0">
                                         <h3 className="font-serif text-xl text-stone-800 mb-2 flex items-center gap-2">
                                             <Icons.Calc /> {t.modeCalculator} <span className="text-sm text-stone-400 font-sans">· {drugSummary}</span>
@@ -2852,16 +2846,11 @@
                     {/* Content - Standard */}
                     {mode === 'standard' && (
                         <div className="animate-fade-up max-w-[800px] mx-auto min-w-0">
-                            {/* 【間距】「顯示價格包含…」說明框與第一張卡片之間 */}
-                            <div className="flex flex-col items-center mb-6 md:mb-8 gap-1 min-w-0">
-                                <div className="bg-white border border-stone-200 px-4 md:px-6 py-3 flex items-start md:items-center gap-3 shadow-sm rounded-xl w-full max-w-fit mx-auto min-w-0">
-                                    <div className="text-stone-400 mt-0.5 md:mt-0 shrink-0"><Icons.Info /></div>
-                                    <p className="text-xs text-stone-500 uppercase tracking-wider font-sans leading-relaxed text-left flex-1 min-w-0 break-words">
-                                        {t.disclaimer} <span className="text-stone-900 font-bold border-b border-stone-300">{t.disclaimerHighlight}</span>.
-                                    </p>
-                                </div>
-                                <div className="flex items-center gap-1 text-xs text-stone-400 font-sans tracking-wide animate-pulse"><Icons.Sort size={12} /> {isCompare ? t.sortNoteCompare : t.sortNote}</div>
-                            </div>
+                            {/* 價格說明（一行小字） */}
+                            <p className="flex items-start md:items-center justify-center gap-1 text-[10px] md:text-[11px] text-stone-400 font-sans text-center mb-5 md:mb-6 px-2 leading-snug">
+                                <Icons.Info size={11} className="shrink-0 mt-px md:mt-0" />
+                                <span>{t.priceInfo}・{isCompare ? t.sortNoteCompare : t.sortNote}</span>
+                            </p>
 
                             {((!isCompare && singleRows.length === 0) || (isCompare && compareRows.length === 0)) && (
                                 <div className="text-center py-20 animate-fade-up">
