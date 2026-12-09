@@ -1373,6 +1373,7 @@
                 subtitle: '實體 & 線上診所精選',
                 drugLabel: '藥品',
                 drugMulti: '可複選',
+                lastUpdated: '最後更新：',
                 filterShort: '篩選',
                 priceInfo: '總價含藥費＋掛號費＋運費＋處方籤費(若選)',
                 drugHint: '可同時選取兩種藥品，比較同一診所的價格',
@@ -1484,6 +1485,7 @@
                 subtitle: 'Offline & Online Clinic Selection',
                 drugLabel: 'Product',
                 drugMulti: 'multi-select',
+                lastUpdated: 'Last updated:',
                 filterShort: 'Filters',
                 priceInfo: 'Totals incl. meds + reg. fee + shipping + Rx (if selected)',
                 drugHint: 'Select both to compare the two products at each clinic',
@@ -2243,6 +2245,25 @@
                     .sort((a, b) => a.best - b.best);
             })();
 
+            // 最後更新日：取 clinics 分頁 updated_at 欄最新的日期
+            const parseSheetDate = (v) => {
+                const s = String(v == null ? '' : v).trim();
+                if (!s) return null;
+                let m = s.match(/^(\d{4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/); // 2026/12/5、2026-12-05、2026年12月5日
+                if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+                m = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})/);                       // 12/5/2026（美式）
+                if (m) return new Date(+m[3], +m[1] - 1, +m[2]);
+                if (/^\d{5}(\.\d+)?$/.test(s)) return new Date(Date.UTC(1899, 11, 30) + Math.floor(+s) * 86400000); // 試算表日期序號
+                return null;
+            };
+            const lastUpdated = (() => {
+                let max = null;
+                clinics.forEach(c => { const d = parseSheetDate(c.updatedAt); if (d && !isNaN(d) && (!max || d > max)) max = d; });
+                if (!max) return '';
+                const pad = (n) => String(n).padStart(2, '0');
+                return `${max.getFullYear()}/${pad(max.getMonth() + 1)}/${pad(max.getDate())}`;
+            })();
+
             const pageTitle = isCompare ? 'Mounjaro × Zepbound' : DRUG_META[primaryDrug].latin;
             React.useEffect(() => { document.title = `${pageTitle} | Japan Clinic Comparison`; }, [pageTitle]);
 
@@ -2617,7 +2638,7 @@
                     {/* 標題 */}
                     <header className="text-center mb-2 md:mb-4 min-w-0">
                         <h1 className="font-display text-xl md:text-3xl tracking-widest text-stone-900 uppercase leading-tight">{pageTitle}</h1>
-                        <p className="font-serif text-[10px] md:text-xs text-stone-500 italic">{isCompare ? `${t.compareTitle} · ` : ''}{t.subtitle}</p>
+                        {lastUpdated && <p className="font-sans text-[10px] md:text-xs text-stone-400">{t.lastUpdated}{lang === 'en' ? ' ' : ''}{lastUpdated}</p>}
                     </header>
 
                     {/* 操作列（捲動時固定在頂部）：藥品 + 台灣比價 / 篩選條件 */}
