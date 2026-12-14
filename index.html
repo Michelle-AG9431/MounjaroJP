@@ -1112,6 +1112,7 @@
                 const perDrugStatus = { mounjaro: normStatus(r.status_mounjaro), zepbound: normStatus(r.status_zepbound) };
                 const opt = (key, val) => { if (val !== undefined) c[key] = val; };
                 opt('freeShippingMinMonths', toNum(r.free_shipping_min_months));
+                opt('freeRegMinMonths', toNum(r.free_reg_min_months));
                 opt('maxTotalMonths', toNum(r.max_total_months));
                 opt('minTotalMonths', toNum(r.min_total_months));
                 opt('initialOnlineFee', toNum(r.online_fee_initial));
@@ -1212,7 +1213,7 @@
             'shipping_surcharge_min_months', 'shipping_surcharge',
             'max_total_months', 'min_total_months', 'allow_cross_dose_tier', 'single_use_plans',
             'demo', 'tags_zh', 'tags_en', 'updated_at', 'memo',
-            'max_months_mounjaro', 'max_months_zepbound', 'status_mounjaro', 'status_zepbound'
+            'max_months_mounjaro', 'max_months_zepbound', 'status_mounjaro', 'status_zepbound', 'free_reg_min_months'
         ];
         const PRICE_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'months', 'price', 'type', 'combo'];
         const TIER_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'tier', 'unit_price'];
@@ -1234,6 +1235,7 @@
                     offline_discount: v(c.offlineDiscount),
                     shipping: v(f.shippingNum), free_shipping: b(c.freeShipping),
                     free_shipping_min_months: v(c.freeShippingMinMonths),
+                    free_reg_min_months: v(c.freeRegMinMonths),
                     shipping_surcharge_min_months: c.shippingSurcharge ? c.shippingSurcharge.minMonths : '',
                     shipping_surcharge: c.shippingSurcharge ? c.shippingSurcharge.amount : '',
                     max_total_months: v(c.maxTotalMonths), min_total_months: v(c.minTotalMonths),
@@ -1373,6 +1375,7 @@
                 subtitle: '實體 & 線上診所精選',
                 drugLabel: '藥品',
                 drugMulti: '可複選',
+                freeRegMin: (n) => `滿${n}個月免診療費`,
                 splitToggle: '也列出「分兩家診所買」的組合（前 3 名）',
                 splitTag: '跨診所組合',
                 splitPart: (n) => `${n} 個月`,
@@ -1489,6 +1492,7 @@
                 subtitle: 'Offline & Online Clinic Selection',
                 drugLabel: 'Product',
                 drugMulti: 'multi-select',
+                freeRegMin: (n) => `Free consult ≥${n} mo.`,
                 splitToggle: 'Also show 2-clinic combinations (top 3)',
                 splitTag: '2-clinic combo',
                 splitPart: (n) => `${n} mo.`,
@@ -1809,7 +1813,9 @@
             const hasLocation = (clinic, regionId) => !!(clinic.locations && (clinic.locations.includes(regionId) || clinic.locations.includes('nationwide')));
             const isOfflineFor = (clinic) => region !== 'all' && region !== 'online' && hasLocation(clinic, region);
 
-            const getRegFee = (clinic) => {
+            // months：這次買幾個月；達到 freeRegMinMonths（買滿 N 個月免診療費）就不收
+            const getRegFee = (clinic, months) => {
+                if (clinic.freeRegMinMonths && months !== undefined && months >= clinic.freeRegMinMonths) return 0;
                 let baseFee = 0;
                 if (userType === 'new') baseFee = clinic.fees.initialNum || 0;
                 else baseFee = clinic.fees.returningNum !== undefined ? clinic.fees.returningNum : (clinic.fees.initialNum || 0);
@@ -1904,6 +1910,10 @@
                 plans = filterPricesByUserType(plans);
                 if (plans.length === 0) return null;
 
+                // 防呆：價目表有剛好這個月數的方案，就直接用它（診所不會讓你拆成 2個月+1個月 來買 3個月）
+                const exact = plans.find(p => Math.abs(p.months - targetMonths) < 1e-9);
+                if (exact) return { cost: exact.price, plans: [exact] };
+
                 const maxUnits = Math.round(targetMonths * 2);
                 const dp = new Array(maxUnits + 1).fill(null);
                 dp[0] = { cost: 0, plans: [] };
@@ -1945,7 +1955,7 @@
                 const activePrices = tables.prices;
 
                 const calculateTotal = (drugPrice, duration) => {
-                    let total = drugPrice + getRegFee(clinic) + getShippingFee(clinic, region, duration) + getPrescriptionFee(clinic);
+                    let total = drugPrice + getRegFee(clinic, duration) + getShippingFee(clinic, region, duration) + getPrescriptionFee(clinic);
                     if (isOfflineRegion && clinic.offlineDiscount) total -= clinic.offlineDiscount;
                     if (!isOfflineRegion) total += getOnlineFee(clinic);
                     return total;
@@ -2224,7 +2234,7 @@
                     }
 
                     if (!possible) return null;
-                    let total = totalMeds + getRegFee(clinic) + getShippingFee(clinic, region, totalSelectedMonths) + getPrescriptionFee(clinic);
+                    let total = totalMeds + getRegFee(clinic, totalSelectedMonths) + getShippingFee(clinic, region, totalSelectedMonths) + getPrescriptionFee(clinic);
                     if (isOfflineRegion && clinic.offlineDiscount) total -= clinic.offlineDiscount;
                     if (!isOfflineRegion) total += getOnlineFee(clinic);
                     return { clinic, meds: totalMeds, total, breakdown: breakdownStr, isBundle: bundleApplied, months: totalSelectedMonths, cart, unavailable: isUnavailable(clinic, drug) };
@@ -2420,6 +2430,7 @@
                                     </span>
                                 ))}
                                 <span className="text-[10px] uppercase tracking-widest border border-stone-200 text-stone-400 px-2 py-1 font-sans shrink-0">{t.regFeeLabel}: {formatCurrency(getRegFee(clinic))}</span>
+                                {clinic.freeRegMinMonths && <span className="text-[10px] tracking-widest border border-gold-200 text-gold-700 bg-gold-50/60 px-2 py-1 font-sans shrink-0">{t.freeRegMin(clinic.freeRegMinMonths)}</span>}
                                 {clinic.hasPrescription && (
                                     <span className="text-[10px] uppercase tracking-widest border border-gold-200 text-gold-700 bg-gold-50/60 px-2 py-1 flex items-center gap-1 font-sans shrink-0">
                                         <Icons.FileText size={10}/> {clinic.prescriptionFee > 0 ? `${t.rxPlus}¥${clinic.prescriptionFee.toLocaleString()}` : t.rxFree}
@@ -2883,7 +2894,7 @@
                                                         <p className="text-sm text-stone-500 font-sans mb-3 flex items-start gap-2 min-w-0"><span className="bg-stone-100 px-2 py-1 rounded text-xs break-words whitespace-normal inline-block">{res.breakdown}</span></p>
                                                         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-400 font-sans min-w-0">
                                                             <span>{t.meds}: {formatCurrency(res.meds)}</span>
-                                                            {getRegFee(res.clinic) > 0 && <span>+ {t.regFee}: {formatCurrency(getRegFee(res.clinic))}</span>}
+                                                            {getRegFee(res.clinic, res.months) > 0 && <span>+ {t.regFee}: {formatCurrency(getRegFee(res.clinic, res.months))}</span>}
                                                             {shippingCost > 0 ? (
                                                                 <span>+ {t.shipFee}: {formatCurrency(shippingCost)}</span>
                                                             ) : (
@@ -3034,7 +3045,7 @@
                                                                     </div>
                                                                     <div className="mt-2 pt-2 border-t border-stone-100 text-[10px] text-stone-400 flex flex-col gap-0.5 font-sans min-w-0">
                                                                         <div className="flex justify-between gap-2"><span>{t.meds}</span><span className="text-right whitespace-nowrap">{formatCurrency(item.drugPriceOnly)}</span></div>
-                                                                        {getRegFee(clinic) > 0 && <div className="flex justify-between gap-2"><span>{t.regFee}</span><span className="text-right whitespace-nowrap">+ {formatCurrency(getRegFee(clinic))}</span></div>}
+                                                                        {getRegFee(clinic, item.months) > 0 && <div className="flex justify-between gap-2"><span>{t.regFee}</span><span className="text-right whitespace-nowrap">+ {formatCurrency(getRegFee(clinic, item.months))}</span></div>}
                                                                         {shippingCost > 0 ? (
                                                                             <div className="flex justify-between gap-2"><span>{t.shipFee}</span><span className="text-right whitespace-nowrap">+ {formatCurrency(shippingCost)}</span></div>
                                                                         ) : (
