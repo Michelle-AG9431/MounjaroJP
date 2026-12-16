@@ -2261,15 +2261,13 @@
                 });
                 const avail = filteredClinics.filter(c => c.products && c.products[drug] && !isUnavailable(c, drug));
                 const cache = {};
-                const bestFor = (sc) => {   // 該子購物車最便宜的前 2 家診所
+                const bestFor = (sc) => {   // 該子購物車最便宜的前 8 家診所（候選）
                     const k = keyOf(sc);
                     if (!cache[k]) {
-                        cache[k] = avail.map(c => computeClinicCart(c, drug, sc)).filter(Boolean).sort((a, b) => a.total - b.total).slice(0, 2);
+                        cache[k] = avail.map(c => computeClinicCart(c, drug, sc)).filter(Boolean).sort((a, b) => a.total - b.total).slice(0, 8);
                     }
                     return cache[k];
                 };
-                const singleTotal = {};
-                singles.forEach(r => { singleTotal[r.clinic.id] = r.total; });
                 const byPair = {};
                 subs.forEach(a => {
                     const ka = keyOf(a);
@@ -2278,19 +2276,16 @@
                     const ma = doses.reduce((s, d) => s + (a[d] || 0), 0);
                     if (ma === 0 || ma === totalSelectedMonths || ka > kb) return; // 每種拆法只算一次
                     const A = bestFor(a), B = bestFor(b);
-                    let best = null;
+                    // 每一種「兩家診所」的搭配都記下來，同一對診所只留最便宜的拆法
                     A.forEach(x => B.forEach(y => {
                         if (x.clinic.id === y.clinic.id) return;
-                        const total = x.total + y.total;
-                        if (!best || total < best.total) best = { parts: [x, y], total };
+                        const cmb = { parts: [x, y], total: x.total + y.total };
+                        const pairKey = [x.clinic.id, y.clinic.id].sort().join('|');
+                        if (!byPair[pairKey] || cmb.total < byPair[pairKey].total) byPair[pairKey] = cmb;
                     }));
-                    if (!best) return;
-                    const pairKey = best.parts.map(p => p.clinic.id).sort().join('|');
-                    if (!byPair[pairKey] || best.total < byPair[pairKey].total) byPair[pairKey] = best;
                 });
+                // 跨診所組合本身取最便宜的前 3 組，不管它們在總排行榜排第幾名都會列出
                 return Object.values(byPair)
-                    // 比其中任何一家「單獨全部買」還貴的組合就沒意義，略過
-                    .filter(cmb => cmb.parts.every(p => singleTotal[p.clinic.id] === undefined || cmb.total < singleTotal[p.clinic.id]))
                     .sort((a, b) => a.total - b.total)
                     .slice(0, 3)
                     .map(cmb => ({ ...cmb, isSplit: true, parts: cmb.parts.sort((p, q) => q.months - p.months) }));
