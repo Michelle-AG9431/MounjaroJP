@@ -2451,7 +2451,7 @@
 
             // 診所標籤（運費、限購、接單狀態、處方籤、自訂標籤）
             const ClinicTags = ({ clinic, drugList }) => (
-                <div className="flex flex-wrap gap-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 md:gap-1 min-w-0 md:[&>span]:py-0.5 md:[&>span]:px-1.5 md:[&>span]:tracking-normal md:[&>span]:rounded-sm">
                     {renderShippingBadge(clinic)}
                     {drugList.filter(d => getStatus(clinic, d)).map(d => <StatusChip key={`st-${d}`} clinic={clinic} drug={d} prefix={drugList.length > 1} />)}
                     {drugList.filter(d => clinic.products && clinic.products[d] && getMaxMonths(clinic, d)).map(d => (
@@ -2918,8 +2918,8 @@
                                                                     <span className="text-[10px] text-stone-400 font-normal ml-auto shrink-0">{getLocationName(p.clinic)}</span>
                                                                 </a>
                                                                 <p className="text-[11px] text-stone-600 font-sans bg-white/70 rounded px-1.5 py-0.5 break-words">{p.breakdown}</p>
-                                                                <FeeList res={p} />
                                                                 <ClinicTags clinic={p.clinic} drugList={[primaryDrug]} />
+                                                                <FeeList res={p} />
                                                             </div>
                                                         ))}
                                                     </div>
@@ -2946,13 +2946,20 @@
                                                             <Icons.ExternalLink className="text-stone-300 shrink-0" size={13}/>
                                                         </a>
                                                         <p className="text-[11px] text-stone-500 font-sans mt-0.5 break-words">{res.breakdown}</p>
+                                                        {/* 電腦版：標籤一行細細的放在上方 */}
+                                                        <div className="hidden md:block mt-2"><ClinicTags clinic={res.clinic} drugList={[primaryDrug]} /></div>
                                                     </div>
-                                                    <div className="flex items-start gap-1">
-                                                        <TotalBlock v={res.total} />
-                                                        <Icons.ChevronDown className={`md:hidden text-stone-400 mt-1.5 transition-transform ${open ? 'rotate-180' : ''}`} size={16} />
+                                                    <div className="flex items-start gap-1 md:flex-col md:items-end md:w-[250px] md:shrink-0">
+                                                        <div className="flex items-start gap-1">
+                                                            <TotalBlock v={res.total} />
+                                                            <Icons.ChevronDown className={`md:hidden text-stone-400 mt-1.5 transition-transform ${open ? 'rotate-180' : ''}`} size={16} />
+                                                        </div>
+                                                        {/* 電腦版：價格明細放在總價下方 */}
+                                                        <div className="hidden md:block w-full mt-2 pt-2 border-t border-stone-100"><FeeList res={res} /></div>
                                                     </div>
                                                 </div>
-                                                <div className={`${open ? 'grid' : 'hidden'} md:grid md:grid-cols-[1fr_260px] gap-3 mt-3 pt-3 border-t border-stone-100 min-w-0`}>
+                                                {/* 手機版：點開才顯示（維持原樣） */}
+                                                <div className={`${open ? 'grid' : 'hidden'} md:hidden gap-3 mt-3 pt-3 border-t border-stone-100 min-w-0`}>
                                                     <ClinicTags clinic={res.clinic} drugList={[primaryDrug]} />
                                                     <FeeList res={res} />
                                                 </div>
