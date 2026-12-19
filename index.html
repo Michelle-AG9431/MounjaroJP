@@ -1113,6 +1113,10 @@
                 const opt = (key, val) => { if (val !== undefined) c[key] = val; };
                 opt('freeShippingMinMonths', toNum(r.free_shipping_min_months));
                 opt('freeRegMinMonths', toNum(r.free_reg_min_months));
+                opt('mixDoseFee', toNum(r.mix_dose_fee));
+                opt('mixDoseFeeExemptMonths', toNum(r.mix_dose_fee_exempt_months));
+                opt('bulkFee', toNum(r.bulk_fee));
+                opt('bulkFeeOverMonths', toNum(r.bulk_fee_over_months));
                 opt('maxTotalMonths', toNum(r.max_total_months));
                 opt('minTotalMonths', toNum(r.min_total_months));
                 opt('initialOnlineFee', toNum(r.online_fee_initial));
@@ -1213,7 +1217,8 @@
             'shipping_surcharge_min_months', 'shipping_surcharge',
             'max_total_months', 'min_total_months', 'allow_cross_dose_tier', 'single_use_plans',
             'demo', 'tags_zh', 'tags_en', 'updated_at', 'memo',
-            'max_months_mounjaro', 'max_months_zepbound', 'status_mounjaro', 'status_zepbound', 'free_reg_min_months'
+            'max_months_mounjaro', 'max_months_zepbound', 'status_mounjaro', 'status_zepbound', 'free_reg_min_months',
+            'mix_dose_fee', 'mix_dose_fee_exempt_months', 'bulk_fee', 'bulk_fee_over_months'
         ];
         const PRICE_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'months', 'price', 'type', 'combo'];
         const TIER_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'tier', 'unit_price'];
@@ -1236,6 +1241,10 @@
                     shipping: v(f.shippingNum), free_shipping: b(c.freeShipping),
                     free_shipping_min_months: v(c.freeShippingMinMonths),
                     free_reg_min_months: v(c.freeRegMinMonths),
+                    mix_dose_fee: v(c.mixDoseFee),
+                    mix_dose_fee_exempt_months: v(c.mixDoseFeeExemptMonths),
+                    bulk_fee: v(c.bulkFee),
+                    bulk_fee_over_months: v(c.bulkFeeOverMonths),
                     shipping_surcharge_min_months: c.shippingSurcharge ? c.shippingSurcharge.minMonths : '',
                     shipping_surcharge: c.shippingSurcharge ? c.shippingSurcharge.amount : '',
                     max_total_months: v(c.maxTotalMonths), min_total_months: v(c.minTotalMonths),
@@ -1375,6 +1384,16 @@
                 subtitle: '實體 & 線上診所精選',
                 drugLabel: '藥品',
                 drugMulti: '可複選',
+                cartTitle: '要買的劑量',
+                mixFee: '混搭劑量附加費',
+                bulkFee: '大量購買附加費',
+                bulkFeeTag: (fee, n) => `超過${n}個月+¥${fee.toLocaleString()}`,
+                mixFeeTag: (fee, n) => n ? `混搭劑量(未滿${n}個月)+¥${fee.toLocaleString()}` : `混搭劑量+¥${fee.toLocaleString()}`,
+                emptyCart: '請在上方輸入各劑量要購買的月數，這裡會列出各診所的價格排行',
+                cartUnit: '單位：個月',
+                free: '免費',
+                freeShip: '免運',
+                pickup: '到院取藥',
                 freeRegMin: (n) => `滿${n}個月免診療費`,
                 splitToggle: '也列出「分兩家診所買」的組合（前 3 名）',
                 splitTag: '跨診所組合',
@@ -1492,6 +1511,16 @@
                 subtitle: 'Offline & Online Clinic Selection',
                 drugLabel: 'Product',
                 drugMulti: 'multi-select',
+                cartTitle: 'Doses to buy',
+                mixFee: 'Mixed-dose fee',
+                bulkFee: 'Bulk order fee',
+                bulkFeeTag: (fee, n) => `Over ${n} mo. +¥${fee.toLocaleString()}`,
+                mixFeeTag: (fee, n) => n ? `Mixed doses (<${n} mo. each) +¥${fee.toLocaleString()}` : `Mixed doses +¥${fee.toLocaleString()}`,
+                emptyCart: 'Enter how many months of each dose you want above to see clinic prices',
+                cartUnit: 'unit: months',
+                free: 'Free',
+                freeShip: 'Free',
+                pickup: 'Pick up in clinic',
                 freeRegMin: (n) => `Free consult ≥${n} mo.`,
                 splitToggle: 'Also show 2-clinic combinations (top 3)',
                 splitTag: '2-clinic combo',
@@ -1622,7 +1651,8 @@
 
         const TirzepatideBoutique = () => {
             const [lang, setLang] = React.useState('zh');
-            const [mode, setMode] = React.useState('standard');
+            // 只保留自由組合計算機（標準比價的程式仍保留在下方，但不會顯示）
+            const mode = 'calculator';
             const [drugs, setDrugs] = React.useState(readInitialDrugs);
             const [activeDosage, setActiveDosage] = React.useState('2.5mg');
             const [activeDuration, setActiveDuration] = React.useState('all');
@@ -2127,6 +2157,16 @@
             // ---------- 計算機 ----------
             const totalSelectedMonths = Object.values(cart).reduce((sum, val) => sum + val, 0);
 
+            // 混搭劑量附加費：同一張訂單買 2 種以上劑量時加收（每張訂單一次）
+            // 有設定 mixDoseFeeExemptMonths 時，每種劑量都買滿該月數就免收
+            const getMixDoseFee = (clinic, cart) => {
+                if (!clinic.mixDoseFee) return 0;
+                const bought = Object.values(cart).filter(m => m > 0);
+                if (bought.length < 2) return 0;
+                if (clinic.mixDoseFeeExemptMonths && bought.every(m => m >= clinic.mixDoseFeeExemptMonths)) return 0;
+                return clinic.mixDoseFee;
+            };
+
             // 計算「某診所買某一組劑量月數」的總價（含該診所的掛號、運費、處方籤等雜費）；買不到回傳 null
             const computeClinicCart = (clinic, drug, cart) => {
                     const totalSelectedMonths = Object.values(cart).reduce((sum, val) => sum + val, 0);
@@ -2234,10 +2274,19 @@
                     }
 
                     if (!possible) return null;
-                    let total = totalMeds + getRegFee(clinic, totalSelectedMonths) + getShippingFee(clinic, region, totalSelectedMonths) + getPrescriptionFee(clinic);
-                    if (isOfflineRegion && clinic.offlineDiscount) total -= clinic.offlineDiscount;
-                    if (!isOfflineRegion) total += getOnlineFee(clinic);
-                    return { clinic, meds: totalMeds, total, breakdown: breakdownStr, isBundle: bundleApplied, months: totalSelectedMonths, cart, unavailable: isUnavailable(clinic, drug) };
+                    const fees = {
+                        reg: getRegFee(clinic, totalSelectedMonths),
+                        ship: getShippingFee(clinic, region, totalSelectedMonths),
+                        rx: getPrescriptionFee(clinic),
+                        online: isOfflineRegion ? 0 : getOnlineFee(clinic),
+                        discount: (isOfflineRegion && clinic.offlineDiscount) ? clinic.offlineDiscount : 0,
+                        offline: isOfflineRegion,
+                        mix: getMixDoseFee(clinic, cart),
+                        // 單次購買總月數「超過」bulkFeeOverMonths 時加收
+                        bulk: (clinic.bulkFee && clinic.bulkFeeOverMonths !== undefined && totalSelectedMonths > clinic.bulkFeeOverMonths) ? clinic.bulkFee : 0,
+                    };
+                    const total = totalMeds + fees.reg + fees.ship + fees.rx + fees.online + fees.mix + fees.bulk - fees.discount;
+                    return { clinic, meds: totalMeds, total, fees, breakdown: breakdownStr, isBundle: bundleApplied, months: totalSelectedMonths, cart, unavailable: isUnavailable(clinic, drug) };
             };
 
             const getCalculatorResults = (drug) => {
@@ -2398,6 +2447,52 @@
                     );
                 }
                 return <span className="text-[10px] uppercase tracking-widest border border-stone-200 text-stone-400 px-2 py-1 flex items-center gap-1 font-sans shrink-0"><Icons.Truck size={10}/> {t.shippingExtra}</span>;
+            };
+
+            // 診所標籤（運費、限購、接單狀態、處方籤、自訂標籤）
+            const ClinicTags = ({ clinic, drugList }) => (
+                <div className="flex flex-wrap gap-1.5 min-w-0">
+                    {renderShippingBadge(clinic)}
+                    {drugList.filter(d => getStatus(clinic, d)).map(d => <StatusChip key={`st-${d}`} clinic={clinic} drug={d} prefix={drugList.length > 1} />)}
+                    {drugList.filter(d => clinic.products && clinic.products[d] && getMaxMonths(clinic, d)).map(d => (
+                        <span key={`max-${d}`} className="text-[10px] tracking-widest border border-red-200 text-red-500 bg-red-50 px-2 py-1 flex items-center gap-1 font-sans shrink-0">
+                            {drugList.length > 1 ? `${DRUG_META[d][lang]} ` : ''}{t.maxMonths(getMaxMonths(clinic, d))}
+                        </span>
+                    ))}
+                    {clinic.freeRegMinMonths && <span className="text-[10px] tracking-widest border border-gold-200 text-gold-700 bg-gold-50/60 px-2 py-1 font-sans shrink-0">{t.freeRegMin(clinic.freeRegMinMonths)}</span>}
+                    {clinic.bulkFee > 0 && clinic.bulkFeeOverMonths !== undefined && <span className="text-[10px] tracking-widest border border-red-200 text-red-500 bg-red-50 px-2 py-1 font-sans shrink-0">{t.bulkFeeTag(clinic.bulkFee, clinic.bulkFeeOverMonths)}</span>}
+                    {clinic.mixDoseFee > 0 && <span className="text-[10px] tracking-widest border border-red-200 text-red-500 bg-red-50 px-2 py-1 font-sans shrink-0">{t.mixFeeTag(clinic.mixDoseFee, clinic.mixDoseFeeExemptMonths)}</span>}
+                    {clinic.hasPrescription && (
+                        <span className="text-[10px] tracking-widest border border-gold-200 text-gold-700 bg-gold-50/60 px-2 py-1 flex items-center gap-1 font-sans shrink-0">
+                            <Icons.FileText size={10}/> {clinic.prescriptionFee > 0 ? `${t.rxPlus}¥${clinic.prescriptionFee.toLocaleString()}` : t.rxFree}
+                        </span>
+                    )}
+                    {clinic.tags.map((tagObj, i) => <span key={i} className="text-[10px] tracking-widest bg-stone-50 text-stone-400 px-2 py-1 font-sans shrink-0">{tagObj[lang]}</span>)}
+                </div>
+            );
+
+            // 價格明細：藥費 + 各項雜費 = 總計
+            const FeeList = ({ res, showTotal = true }) => {
+                const f = res.fees || {};
+                const Row = ({ label, v, note, cls = '' }) => (
+                    <div className={`flex justify-between gap-3 ${cls}`}>
+                        <span className="shrink-0">{label}</span>
+                        <span className="text-right whitespace-nowrap">{note !== undefined ? note : <>{formatLocal(v)} <span className="text-stone-400">¥{Math.round(v).toLocaleString()}</span></>}</span>
+                    </div>
+                );
+                return (
+                    <div className="text-[11px] text-stone-500 font-sans grid gap-0.5 min-w-0">
+                        <Row label={t.meds} v={res.meds} />
+                        <Row label={t.regFee} v={f.reg} note={f.reg > 0 ? undefined : <span className="text-gold-700">{t.free}</span>} />
+                        <Row label={t.shipFee} v={f.ship} note={f.ship > 0 ? undefined : <span className="text-gold-700">{f.offline ? t.pickup : t.freeShip}</span>} />
+                        {needPrescription && <Row label={t.rxFee} v={f.rx} note={f.rx > 0 ? undefined : <span className="text-gold-700">{t.free}</span>} />}
+                        {f.online > 0 && <Row label={t.onlineFee} v={f.online} cls="text-red-500" />}
+                        {f.mix > 0 && <Row label={t.mixFee} v={f.mix} cls="text-red-500" />}
+                        {f.bulk > 0 && <Row label={t.bulkFee} v={f.bulk} cls="text-red-500" />}
+                        {f.discount > 0 && <Row label="Off" v={-f.discount} cls="text-green-600" />}
+                        {showTotal && <Row label={t.calcTotal} v={res.total} cls="border-t border-stone-200 pt-1 mt-0.5 font-bold text-stone-800" />}
+                    </div>
+                );
             };
 
             // 診所卡片標頭（名稱、徽章、標籤）
@@ -2688,15 +2783,11 @@
                         </div>
                     )}
 
-                    {/* 頂部列：模式切換（左）+ 中文/EN（右） */}
-                    <div className="flex justify-between items-center gap-2 mb-2 md:mb-4 relative z-40">
-                        <div className="flex gap-1.5 md:gap-2 min-w-0">
-                            <button onClick={() => setMode('standard')} className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-1.5 rounded-full text-xs md:text-sm font-sans whitespace-nowrap transition-all shadow-sm ${mode === 'standard' ? 'bg-stone-900 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
-                                <Icons.Grid /> {t.modeStandard}
-                            </button>
-                            <button onClick={() => setMode('calculator')} className={`flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-5 py-1.5 rounded-full text-xs md:text-sm font-sans whitespace-nowrap transition-all shadow-sm ${mode === 'calculator' ? 'bg-gold-500 text-white' : 'bg-white border border-stone-200 text-stone-500 hover:bg-stone-50'}`}>
-                                <Icons.Calc /> {t.modeCalculator}
-                            </button>
+                    {/* 頂部列：標題（左）+ 中文/EN（右） */}
+                    <div className="flex justify-between items-end gap-2 mb-2 md:mb-4 min-w-0">
+                        <div className="min-w-0">
+                            <h1 className="font-display text-lg md:text-3xl tracking-widest text-stone-900 uppercase leading-tight truncate">{pageTitle}</h1>
+                            {lastUpdated && <p className="font-sans text-[10px] md:text-xs text-stone-400">{t.lastUpdated}{lang === 'en' ? ' ' : ''}{lastUpdated}</p>}
                         </div>
                         <div className="flex gap-3 md:gap-4 items-center shrink-0">
                             <button onClick={() => setLang('zh')} className={`lang-btn ${lang === 'zh' ? 'active' : ''}`}>中文</button>
@@ -2704,215 +2795,166 @@
                         </div>
                     </div>
 
-                    {/* 標題 */}
-                    <header className="text-center mb-2 md:mb-4 min-w-0">
-                        <h1 className="font-display text-xl md:text-3xl tracking-widest text-stone-900 uppercase leading-tight">{pageTitle}</h1>
-                        {lastUpdated && <p className="font-sans text-[10px] md:text-xs text-stone-400">{t.lastUpdated}{lang === 'en' ? ' ' : ''}{lastUpdated}</p>}
-                    </header>
-
-                    {/* 操作列（捲動時固定在頂部）：藥品 + 台灣比價 / 篩選條件 */}
-                    <div className="sticky top-0 z-30 -mx-4 md:mx-0 px-4 md:px-2 py-2 mb-2 md:mb-3 bg-[#FAFAF9]/95 backdrop-blur-sm border-b border-stone-200 shadow-sm space-y-2 min-w-0">
+                    {/* 操作列（捲動時固定在頂部）：藥品 / 篩選 / 台灣比價 */}
+                    <div className="sticky top-0 z-30 -mx-4 md:mx-0 px-4 md:px-2 py-2 mb-3 bg-[#FAFAF9]/95 backdrop-blur-sm border-b border-stone-200 shadow-sm space-y-2 min-w-0">
                         <div className="flex items-center justify-between gap-2 min-w-0">
                             <DrugSelector />
-                            <TWToggle />
+                            <span className="hidden md:inline-flex"><TWToggle /></span>
+                            <span className="md:hidden"><FilterButton /></span>
                         </div>
-                        {/* 電腦版：所有篩選直接列出 */}
-                        <div className={`hidden md:grid gap-2 ${mode === 'standard' ? 'grid-cols-6' : 'grid-cols-4'}`}>
+                        <div className="hidden md:grid grid-cols-4 gap-2">
                             {renderFilterSelects(true)}
-                            {mode === 'standard' && renderDosageSelect(true)}
-                            {mode === 'standard' && renderDurationSelect(true)}
                         </div>
-                        {/* 手機版：劑量、月數直接選；其他收進「篩選」 */}
-                        {mode === 'standard' ? (
-                            <div className="grid md:hidden grid-cols-[1fr_1fr_auto] gap-2 min-w-0">
-                                {renderDosageSelect(true)}
-                                {renderDurationSelect(true)}
-                                <FilterButton />
-                            </div>
-                        ) : (
-                            <div className="flex md:hidden items-center justify-between gap-2 min-w-0">
-                                <span className="text-[10px] text-stone-400 font-sans truncate">{activeFilterSummary}</span>
-                                <FilterButton />
-                            </div>
-                        )}
-                        {mode === 'standard' && activeFilterSummary && <p className="md:hidden text-[10px] text-gold-700 font-sans truncate">{activeFilterSummary}</p>}
+                        <div className="flex md:hidden items-center justify-between gap-2 min-w-0">
+                            <TWToggle />
+                            <span className="text-[10px] text-gold-700 font-sans truncate">{activeFilterSummary}</span>
+                        </div>
                     </div>
 
-                    {/* Content - Calculator */}
+                    {/* 計算機 */}
                     {mode === 'calculator' && (
-                        <div className="animate-fade-up max-w-[800px] mx-auto min-w-0">
-                            <div className="bg-white border border-gold-200 rounded-xl p-4 md:p-6 shadow-sm mb-6 md:mb-8 min-w-0">
-                                <div className="flex flex-col md:flex-row md:justify-between md:items-start mb-4 md:mb-6 gap-3 md:gap-6 min-w-0">
-                                    <div className="order-1 flex-1 min-w-0">
-                                        <h3 className="font-serif text-xl text-stone-800 mb-2 flex items-center gap-2">
-                                            <Icons.Calc /> {t.modeCalculator} <span className="text-sm text-stone-400 font-sans">· {drugSummary}</span>
-                                        </h3>
-                                        <div className="md:hidden mt-4 mb-4">
-                                            <div className={`text-sm font-bold flex items-center justify-between gap-2 ${totalSelectedMonths >= 6 ? 'text-red-500' : 'text-stone-600'}`}>
-                                                <span className="text-xs uppercase text-stone-400 tracking-wider truncate">{t.totalSelected}</span>
-                                                <span className="shrink-0">{totalSelectedMonths} / 6</span>
-                                            </div>
-                                            <div className="w-full h-2 bg-stone-100 rounded-full mt-2 overflow-hidden">
-                                                <div className={`h-full transition-all duration-500 ${totalSelectedMonths >= 6 ? 'bg-red-400' : 'bg-gold-400'}`} style={{width: `${Math.min(totalSelectedMonths / 6 * 100, 100)}%`}}></div>
-                                            </div>
-                                            {totalSelectedMonths >= 6 && <div className="text-right text-[10px] text-red-400 mt-1 font-sans flex items-center justify-end gap-1"><Icons.Alert size={10} className="shrink-0"/> <span className="truncate">{t.maxLimitMsg}</span></div>}
-                                        </div>
-                                        <p className="text-stone-500 text-sm font-sans leading-relaxed break-words">{t.calcIntro}</p>
-                                        {userType === 'new' && <p className="text-gold-600 text-xs mt-2 font-bold bg-gold-50 p-2 rounded border border-gold-100 inline-block break-words">{t.calcDisclaimer}</p>}
-                                    </div>
-                                    <div className="hidden md:flex flex-col items-end order-2 shrink-0">
-                                        <div className={`text-sm font-bold flex items-center gap-2 ${totalSelectedMonths >= 6 ? 'text-red-500' : 'text-stone-600'}`}>
-                                            {totalSelectedMonths >= 6 && <Icons.Alert size={16}/>}
-                                            {t.totalSelected}: {totalSelectedMonths} / 6
-                                        </div>
-                                        {totalSelectedMonths >= 6 && <span className="text-[10px] text-red-400 mt-1 font-sans">{t.maxLimitMsg}</span>}
-                                        <div className="w-48 h-2 bg-stone-100 rounded-full mt-2 overflow-hidden">
-                                            <div className={`h-full transition-all duration-500 ${totalSelectedMonths >= 6 ? 'bg-red-400' : 'bg-gold-400'}`} style={{width: `${Math.min(totalSelectedMonths / 6 * 100, 100)}%`}}></div>
-                                        </div>
+                        <div className="max-w-[800px] mx-auto min-w-0">
+                            <div className="bg-white border border-gold-200 rounded-xl p-3 md:p-5 shadow-sm mb-3 md:mb-5 min-w-0">
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                    <h2 className="font-sans text-sm md:text-base font-bold text-stone-700 flex items-center gap-1.5">
+                                        <Icons.Calc size={14} /> {t.cartTitle}
+                                        <span className="text-[10px] md:text-xs font-normal text-stone-400">（{t.cartUnit}）</span>
+                                    </h2>
+                                    <div className="flex items-center gap-3 shrink-0">
+                                        <span className={`text-xs font-sans font-bold ${totalSelectedMonths >= 6 ? 'text-red-500' : 'text-stone-500'}`}>{totalSelectedMonths} / 6</span>
+                                        <button onClick={() => setCart(EMPTY_CART)} className="text-[11px] text-stone-400 hover:text-red-500 font-sans underline-offset-2 hover:underline">{t.reset}</button>
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-8 min-w-0">
-                                    {Object.keys(cart).map(dosage => (
-                                        <div key={dosage} className="flex flex-col min-w-0">
-                                            <label className="text-xs font-bold text-stone-400 uppercase tracking-wider mb-2 truncate">{dosage}</label>
-                                            <div className={`flex items-center border rounded-lg overflow-hidden transition-colors h-12 min-w-0 ${totalSelectedMonths >= 6 && cart[dosage] === 0 ? 'bg-stone-50 border-stone-100 opacity-50 cursor-not-allowed' : 'bg-stone-50 border-stone-200'}`}>
-                                                <input type="number" min="0" max="6" value={cart[dosage]} onChange={(e) => {
-                                                        let val = parseInt(e.target.value) || 0;
-                                                        if (val < 0) val = 0;
-                                                        const currentTotal = Object.entries(cart).filter(([key]) => key !== dosage).reduce((sum, [, v]) => sum + v, 0);
-                                                        if (currentTotal + val > 6) val = 6 - currentTotal;
-                                                        setCart({ ...cart, [dosage]: val });
-                                                    }}
-                                                    className="w-full p-2 text-center text-stone-900 font-sans font-bold bg-transparent outline-none text-lg min-w-0"
-                                                />
-                                                <span className="pr-3 text-xs text-stone-400 select-none whitespace-nowrap shrink-0">{t.monthsCount}</span>
+                                <div className="w-full h-1 bg-stone-100 rounded-full mb-2.5 overflow-hidden">
+                                    <div className={`h-full transition-all duration-500 ${totalSelectedMonths >= 6 ? 'bg-red-400' : 'bg-gold-400'}`} style={{width: `${Math.min(totalSelectedMonths / 6 * 100, 100)}%`}}></div>
+                                </div>
+                                <div className="grid grid-cols-3 md:grid-cols-6 gap-1.5 md:gap-2 min-w-0">
+                                    {Object.keys(cart).map(dosage => {
+                                        const setVal = (val) => {
+                                            if (val < 0) val = 0;
+                                            const others = Object.entries(cart).filter(([k]) => k !== dosage).reduce((sum, [, v]) => sum + v, 0);
+                                            if (others + val > 6) val = 6 - others;
+                                            setCart({ ...cart, [dosage]: val });
+                                        };
+                                        const on = cart[dosage] > 0;
+                                        const full = totalSelectedMonths >= 6 && !on;
+                                        return (
+                                            <div key={dosage} className={`flex flex-col items-center rounded-lg border py-1 min-w-0 transition-colors ${on ? 'border-gold-400 bg-gold-50' : 'border-stone-200 bg-stone-50'} ${full ? 'opacity-40' : ''}`}>
+                                                <span className={`text-[11px] font-sans font-bold ${on ? 'text-gold-800' : 'text-stone-400'}`}>{dosage}</span>
+                                                <div className="flex items-center justify-between w-full px-1">
+                                                    <button type="button" aria-label="-" onClick={() => setVal(cart[dosage] - 1)} className="w-7 h-7 rounded-full text-stone-400 hover:bg-white hover:text-stone-700 text-lg leading-none">−</button>
+                                                    <input type="number" inputMode="numeric" min="0" max="6" value={cart[dosage]} onChange={(e) => setVal(parseInt(e.target.value) || 0)}
+                                                        className="w-8 text-center font-sans font-bold text-base text-stone-900 bg-transparent outline-none min-w-0" />
+                                                    <button type="button" aria-label="+" onClick={() => setVal(cart[dosage] + 1)} disabled={totalSelectedMonths >= 6} className="w-7 h-7 rounded-full text-stone-400 hover:bg-white hover:text-stone-700 text-lg leading-none disabled:opacity-30">+</button>
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
-                                <div className="flex justify-between items-center gap-3 border-t border-stone-100 pt-4">
-                                    {!isCompare ? (
-                                        <button type="button" aria-pressed={allowSplit} onClick={() => setAllowSplit(v => !v)} className={`inline-flex items-center gap-1.5 text-[11px] md:text-xs font-sans text-left ${allowSplit ? 'text-sky-700 font-bold' : 'text-stone-400 hover:text-stone-600'}`}>
-                                            <span className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${allowSplit ? 'bg-sky-600 border-sky-600 text-white' : 'border-stone-300'}`}>{allowSplit && <Icons.Check size={8} />}</span>
-                                            {t.splitToggle}
-                                        </button>
-                                    ) : <span></span>}
-                                    <button onClick={() => setCart(EMPTY_CART)} className="text-xs text-stone-400 hover:text-red-500 font-sans border-b border-transparent hover:border-red-500 transition-all">{t.reset}</button>
-                                </div>
+                                {totalSelectedMonths >= 6 && <p className="text-[10px] text-red-400 font-sans mt-1.5 text-right">{t.maxLimitMsg}</p>}
+                                {userType === 'new' && <p className="text-[10px] text-gold-700 font-sans mt-1.5 leading-snug">{t.calcDisclaimer}</p>}
+                                {!isCompare && (
+                                    <button type="button" aria-pressed={allowSplit} onClick={() => setAllowSplit(v => !v)} className={`mt-2 inline-flex items-center gap-1.5 text-[11px] font-sans text-left ${allowSplit ? 'text-sky-700 font-bold' : 'text-stone-400 hover:text-stone-600'}`}>
+                                        <span className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${allowSplit ? 'bg-sky-600 border-sky-600 text-white' : 'border-stone-300'}`}>{allowSplit && <Icons.Check size={8} />}</span>
+                                        {t.splitToggle}
+                                    </button>
+                                )}
                             </div>
 
-                            {/* 計算機結果：單一藥品 */}
+                            {totalSelectedMonths === 0 && (
+                                <div className="text-center py-10 px-4 text-sm text-stone-600 font-sans bg-white/60 rounded-xl border border-dashed border-stone-300 flex flex-col items-center gap-2">
+                                    <Icons.Calc size={20} className="text-stone-400" />
+                                    <span>{t.emptyCart}</span>
+                                </div>
+                            )}
+
+                            {totalSelectedMonths > 0 && (
+                                <p className="flex items-start md:items-center justify-center gap-1 text-[10px] md:text-[11px] text-stone-400 font-sans text-center mb-4 px-2 leading-snug">
+                                    <Icons.Info size={11} className="shrink-0 mt-px md:mt-0" />
+                                    <span>{t.priceInfo}・{t.sortNote}</span>
+                                </p>
+                            )}
+
+                            {/* 計算機結果：單一藥品（含跨診所組合） */}
                             {!isCompare && (
-                                <div className="grid gap-4 md:gap-6 min-w-0">
+                                <div className="grid gap-3 md:gap-5 min-w-0">
                                     {calcResults.map((res, idx) => {
+                                        const rankColor = res.unavailable ? '' : rankColorFor(idx);
+                                        const rankBadge = rankColor && <div className={`absolute -top-2.5 -left-2.5 ${rankColor} w-7 h-7 flex items-center justify-center font-display font-bold shadow-md z-10 rounded-sm text-sm`}>{idx + 1}</div>;
+                                        const TotalBlock = ({ v, big = true }) => (
+                                            <div className="text-right shrink-0">
+                                                <span className={`block font-sans font-light tracking-tight whitespace-nowrap ${big ? 'text-xl md:text-3xl' : 'text-base'} ${idx === 0 ? 'text-stone-900' : 'text-stone-600'}`}>{formatLocal(v)}</span>
+                                                <span className="block text-[10px] text-stone-400 font-sans">¥{Math.round(v).toLocaleString()}</span>
+                                                {showTW && cartTW && <SaveTag clinicYen={v} twYen={cartTW.yen} />}
+                                            </div>
+                                        );
+
                                         if (res.isSplit) {
+                                            const cardId = `split-${res.parts.map(p => p.clinic.id).join('-')}`;
+                                            const open = !!expandedItems[cardId];
                                             return (
-                                                <div key={`split-${res.parts.map(p => p.clinic.id).join('-')}`} className="bg-white border border-sky-200 rounded-lg p-4 md:p-6 shadow-sm flex flex-col relative hover:shadow-md transition-all min-w-0">
-                                                    {idx === 0 && <div className="absolute top-0 left-0 w-1 h-full bg-gold-400 z-10 rounded-l-lg"></div>}
-                                                    <div className="flex items-start justify-between gap-3 min-w-0">
-                                                        <div className="min-w-0 flex-1">
-                                                            <div className="flex flex-wrap items-center gap-2 mb-1">
+                                                <div key={cardId} className="bg-white border border-sky-200 rounded-lg p-3 md:p-5 shadow-sm flex flex-col relative min-w-0">
+                                                    {rankBadge}
+                                                    <div className="flex items-start justify-between gap-3 min-w-0 cursor-pointer md:cursor-default" onClick={() => toggleExpand(cardId)}>
+                                                        <div className="min-w-0 flex-1 pl-3 md:pl-2">
+                                                            <div className="flex flex-wrap items-center gap-1.5 mb-1">
                                                                 <span className="bg-sky-600 text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider font-sans">{t.splitTag}</span>
                                                                 {idx === 0 && <span className="bg-gold-400 text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider font-sans">{t.bestValue}</span>}
                                                             </div>
-                                                            <h3 className="font-serif text-lg md:text-xl text-stone-900 leading-snug break-words">{res.parts.map(p => p.clinic.name[lang]).join(' + ')}</h3>
+                                                            <h3 className="font-serif text-base md:text-xl text-stone-900 leading-snug break-words">{res.parts.map(p => p.clinic.name[lang]).join(' + ')}</h3>
                                                         </div>
-                                                        <div className="text-right shrink-0">
-                                                            <span className="block text-[10px] md:text-xs text-stone-400 uppercase">{t.calcTotal}</span>
-                                                            <span className={`text-xl md:text-3xl font-sans font-light tracking-tight whitespace-nowrap ${idx === 0 ? 'text-stone-900' : 'text-stone-600'}`}>{formatLocal(res.total)}</span>
-                                                            <span className="block text-[10px] text-stone-400 font-sans">¥{Math.round(res.total).toLocaleString()}</span>
-                                                            {showTW && cartTW && <SaveTag clinicYen={res.total} twYen={cartTW.yen} />}
+                                                        <div className="flex items-start gap-1">
+                                                            <TotalBlock v={res.total} />
+                                                            <Icons.ChevronDown className={`md:hidden text-stone-400 mt-1.5 transition-transform ${open ? 'rotate-180' : ''}`} size={16} />
                                                         </div>
                                                     </div>
-                                                    <div className="mt-3 grid gap-2 min-w-0">
+                                                    <div className={`${open ? 'grid' : 'hidden'} md:grid mt-3 gap-2 md:grid-cols-2 min-w-0`}>
                                                         {res.parts.map((p, i) => (
-                                                            <div key={p.clinic.id} className="flex items-start justify-between gap-3 bg-sky-50/50 border border-sky-100 rounded-md px-3 py-2 min-w-0">
-                                                                <div className="min-w-0 flex-1">
-                                                                    <a href={p.clinic.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-sans font-bold text-sm text-stone-800 hover:text-gold-600 min-w-0">
-                                                                        <span className="w-4 h-4 rounded-full bg-sky-600 text-white text-[9px] flex items-center justify-center shrink-0">{i + 1}</span>
-                                                                        <span className="truncate">{p.clinic.name[lang]}</span>
-                                                                        <Icons.ExternalLink size={11} className="text-stone-300 shrink-0" />
-                                                                        <span className="text-[10px] text-stone-400 font-normal ml-1 shrink-0">{getLocationName(p.clinic)}</span>
-                                                                    </a>
-                                                                    <p className="text-[11px] text-stone-500 font-sans mt-0.5 break-words">{p.breakdown}</p>
-                                                                </div>
-                                                                <div className="text-right shrink-0 font-sans">
-                                                                    <span className="block text-sm text-stone-700 whitespace-nowrap">{formatLocal(p.total)}</span>
-                                                                    <span className="block text-[10px] text-stone-400">¥{Math.round(p.total).toLocaleString()}</span>
-                                                                </div>
+                                                            <div key={p.clinic.id} className="bg-sky-50/50 border border-sky-100 rounded-md px-3 py-2 min-w-0 space-y-1.5">
+                                                                <a href={p.clinic.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 font-sans font-bold text-sm text-stone-800 hover:text-gold-600 min-w-0">
+                                                                    <span className="w-4 h-4 rounded-full bg-sky-600 text-white text-[9px] flex items-center justify-center shrink-0">{i + 1}</span>
+                                                                    <span className="truncate">{p.clinic.name[lang]}</span>
+                                                                    <Icons.ExternalLink size={11} className="text-stone-300 shrink-0" />
+                                                                    <span className="text-[10px] text-stone-400 font-normal ml-auto shrink-0">{getLocationName(p.clinic)}</span>
+                                                                </a>
+                                                                <p className="text-[11px] text-stone-600 font-sans bg-white/70 rounded px-1.5 py-0.5 break-words">{p.breakdown}</p>
+                                                                <FeeList res={p} />
+                                                                <ClinicTags clinic={p.clinic} drugList={[primaryDrug]} />
                                                             </div>
                                                         ))}
                                                     </div>
-                                                    <p className="text-[10px] text-stone-400 font-sans mt-2">{t.splitNote}</p>
+                                                    <p className={`${open ? 'block' : 'hidden'} md:block text-[10px] text-stone-400 font-sans mt-2`}>{t.splitNote}</p>
                                                 </div>
                                             );
                                         }
-                                        const shippingCost = getShippingFee(res.clinic, region, totalSelectedMonths);
-                                        const rxCost = getPrescriptionFee(res.clinic);
-                                        const isOffline = shippingCost === 0 && isOfflineFor(res.clinic);
-                                        const offlineDiscount = (isOffline && res.clinic.offlineDiscount) ? res.clinic.offlineDiscount : 0;
-                                        const onlineFee = (!isOffline && getOnlineFee(res.clinic) > 0) ? getOnlineFee(res.clinic) : 0;
+
                                         const cardId = `calc-${res.clinic.id}`;
-
+                                        const open = !!expandedItems[cardId];
                                         return (
-                                            <div key={res.clinic.id} className={`bg-white border border-stone-100 rounded-lg p-4 md:p-6 shadow-sm flex flex-col relative group hover:shadow-md transition-all min-w-0 ${res.unavailable ? 'opacity-60' : ''}`}>
-                                                {idx === 0 && !res.unavailable && <div className="absolute top-0 left-0 w-1 h-full bg-gold-400 z-10 rounded-l-lg"></div>}
-                                                <div className="absolute top-0 right-0 bg-stone-100 text-stone-500 text-[10px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg z-10 border-b border-l border-stone-200 max-w-full truncate">
-                                                    {getLocationName(res.clinic)}
-                                                </div>
-
-                                                <div className="flex justify-between items-center w-full cursor-pointer md:cursor-default min-w-0 gap-2" onClick={() => toggleExpand(cardId)}>
-                                                    <div className="flex items-center gap-2 pt-2 md:pt-0 flex-1 min-w-0 pr-2 md:pr-0">
-                                                        <a href={res.clinic.link} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (window.innerWidth < 768) e.stopPropagation(); }} className="flex items-center gap-1.5 group/link flex-1 min-w-0 outline-none">
-                                                            <h3 className={`font-serif text-lg md:text-xl text-stone-900 group-hover/link:text-gold-600 transition-colors ${!expandedItems[cardId] ? 'truncate' : ''} flex-1 min-w-0 block`}>{res.clinic.name[lang]}</h3>
-                                                            <Icons.ExternalLink className="text-stone-300 group-hover/link:text-gold-500 transition-colors shrink-0" size={14}/>
+                                            <div key={res.clinic.id} className={`bg-white border border-stone-100 rounded-lg p-3 md:p-5 shadow-sm flex flex-col relative min-w-0 ${res.unavailable ? 'opacity-60' : ''}`}>
+                                                {rankBadge}
+                                                <div className="flex items-start justify-between gap-3 min-w-0 cursor-pointer md:cursor-default" onClick={() => toggleExpand(cardId)}>
+                                                    <div className="min-w-0 flex-1 pl-3 md:pl-2">
+                                                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                                            <span className="bg-stone-100 text-stone-500 text-[10px] font-bold px-2 py-0.5 rounded font-sans">{getLocationName(res.clinic)}</span>
+                                                            {idx === 0 && !res.unavailable && <span className="bg-gold-400 text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider font-sans">{t.bestValue}</span>}
+                                                            {res.isBundle && <span className="bg-stone-900 text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider font-sans inline-flex items-center gap-1"><Icons.Star size={9}/> {t.bundleApplied}</span>}
+                                                            {res.clinic.demo && <span className="text-[10px] font-bold font-sans px-2 py-0.5 rounded border border-dashed border-red-300 text-red-400 bg-red-50">{t.demoBadge}</span>}
+                                                        </div>
+                                                        <a href={res.clinic.link} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1.5 group/link min-w-0 max-w-full outline-none">
+                                                            <h3 className="font-serif text-base md:text-xl text-stone-900 group-hover/link:text-gold-600 transition-colors truncate">{res.clinic.name[lang]}</h3>
+                                                            <Icons.ExternalLink className="text-stone-300 shrink-0" size={13}/>
                                                         </a>
-                                                        {res.clinic.demo && <span className="text-[10px] font-bold font-sans px-2 py-0.5 rounded border border-dashed border-red-300 text-red-400 bg-red-50 shrink-0">{t.demoBadge}</span>}
-                                                        <StatusChip clinic={res.clinic} drug={primaryDrug} />
-                                                        {idx === 0 && !res.unavailable && <span className="hidden md:inline-block bg-gold-400 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0">{t.bestValue}</span>}
-                                                        {res.isBundle && <span className="hidden md:inline-flex bg-stone-900 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 items-center gap-1"><Icons.Star size={10}/> {t.bundleApplied}</span>}
-                                                        {res.clinic.hasPrescription && <span className="hidden md:inline-flex bg-gold-50 text-gold-700 border border-gold-200 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 items-center gap-1"><Icons.FileText size={10}/> {t.rxAvailable}</span>}
+                                                        <p className="text-[11px] text-stone-500 font-sans mt-0.5 break-words">{res.breakdown}</p>
                                                     </div>
-                                                    <div className="md:hidden flex items-center justify-end gap-1.5 pt-2 shrink-0 pl-1">
-                                                        {!expandedItems[cardId] && <span className="font-sans font-bold text-sm text-stone-900 whitespace-nowrap">{formatLocal(res.total)}</span>}
-                                                        <Icons.ChevronDown className={`text-stone-400 shrink-0 transition-transform ${expandedItems[cardId] ? 'rotate-180' : ''}`} size={16} />
+                                                    <div className="flex items-start gap-1">
+                                                        <TotalBlock v={res.total} />
+                                                        <Icons.ChevronDown className={`md:hidden text-stone-400 mt-1.5 transition-transform ${open ? 'rotate-180' : ''}`} size={16} />
                                                     </div>
                                                 </div>
-
-                                                <div className={`mt-3 md:mt-4 flex-col md:flex-row justify-between items-start md:items-center gap-4 ${expandedItems[cardId] ? 'flex' : 'hidden'} md:flex pt-2 md:pt-0 border-t md:border-t-0 border-stone-100 min-w-0`}>
-                                                    <div className="flex-1 w-full min-w-0">
-                                                        <div className="md:hidden flex flex-wrap gap-2 mb-3">
-                                                            {idx === 0 && <span className="bg-gold-400 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0">{t.bestValue}</span>}
-                                                            {res.isBundle && <span className="bg-stone-900 text-white text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 flex items-center gap-1"><Icons.Star size={10}/> {t.bundleApplied}</span>}
-                                                            {res.clinic.hasPrescription && <span className="bg-gold-50 text-gold-700 border border-gold-200 text-[10px] font-bold px-2 py-0.5 rounded uppercase tracking-wider shrink-0 flex items-center gap-1"><Icons.FileText size={10}/> {t.rxAvailable}</span>}
-                                                        </div>
-                                                        <p className="text-sm text-stone-500 font-sans mb-3 flex items-start gap-2 min-w-0"><span className="bg-stone-100 px-2 py-1 rounded text-xs break-words whitespace-normal inline-block">{res.breakdown}</span></p>
-                                                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-stone-400 font-sans min-w-0">
-                                                            <span>{t.meds}: {formatCurrency(res.meds)}</span>
-                                                            {getRegFee(res.clinic, res.months) > 0 && <span>+ {t.regFee}: {formatCurrency(getRegFee(res.clinic, res.months))}</span>}
-                                                            {shippingCost > 0 ? (
-                                                                <span>+ {t.shipFee}: {formatCurrency(shippingCost)}</span>
-                                                            ) : (
-                                                                (isOffline && !res.clinic.offlineOnly) && <span className="text-gold-600 font-bold flex items-center gap-1"><Icons.MapPin size={10}/> {t.shippingOffline}</span>
-                                                            )}
-                                                            {rxCost > 0 && <span className="text-gold-600 font-bold">+ {t.rxFee}: {formatCurrency(rxCost)}</span>}
-                                                            {offlineDiscount > 0 && <span className="text-green-600 font-bold"> - {formatCurrency(offlineDiscount)} (Off)</span>}
-                                                            {onlineFee > 0 && <span className="text-red-500 font-bold"> + {t.onlineFee}: {formatCurrency(onlineFee)}</span>}
-                                                        </div>
-                                                    </div>
-                                                    <div className="text-right w-full md:w-auto border-t md:border-t-0 border-stone-100 pt-3 md:pt-0 mt-1 md:mt-0 shrink-0">
-                                                        <span className="hidden md:block text-xs text-stone-400 uppercase mb-1">{t.calcTotal}</span>
-                                                        <span className="md:hidden text-[10px] text-stone-400 uppercase mr-1">{t.calcTotal}:</span>
-                                                        <span className={`text-2xl md:text-3xl font-sans font-light tracking-tight whitespace-nowrap ${idx === 0 ? 'text-stone-900' : 'text-stone-600'}`}>
-                                                            {formatCurrency(res.total)}
-                                                        </span>
-                                                        {showTW && cartTW && (
-                                                            <div className="mt-1 flex flex-col items-end font-sans">
-                                                                <SaveTag clinicYen={res.total} twYen={cartTW.yen} />
-                                                                <span className="text-[9px] text-stone-400">{t.tw} {formatLocal(cartTW.yen)}（{cartTW.basis}）</span>
-                                                            </div>
-                                                        )}
-                                                    </div>
+                                                <div className={`${open ? 'grid' : 'hidden'} md:grid md:grid-cols-[1fr_260px] gap-3 mt-3 pt-3 border-t border-stone-100 min-w-0`}>
+                                                    <ClinicTags clinic={res.clinic} drugList={[primaryDrug]} />
+                                                    <FeeList res={res} />
                                                 </div>
                                             </div>
                                         );
@@ -2934,13 +2976,15 @@
                                             <div key={clinic.id} className="bg-white border border-stone-100 rounded-lg shadow-sm relative hover:shadow-md transition-all min-w-0">
                                                 {idx === 0 && <div className="absolute top-0 left-0 w-1 h-full bg-gold-400 z-10 rounded-l-lg"></div>}
                                                 <div className="absolute top-0 right-0 bg-stone-100 text-stone-500 text-[10px] font-bold px-2 py-1 rounded-bl-lg rounded-tr-lg z-10 border-b border-l border-stone-200 max-w-full truncate">{getLocationName(clinic)}</div>
-                                                <div className="p-4 md:p-6 pb-3 md:pb-4 flex items-center gap-2 min-w-0">
+                                                {rankColorFor(idx) && <div className={`absolute -top-2.5 -left-2.5 ${rankColorFor(idx)} w-7 h-7 flex items-center justify-center font-display font-bold shadow-md z-10 rounded-sm text-sm`}>{idx + 1}</div>}
+                                                <div className="p-4 md:p-6 pb-2 md:pb-3 flex items-center gap-2 min-w-0">
                                                     <a href={clinic.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 group/link min-w-0 outline-none">
                                                         <h3 className="font-serif text-lg md:text-xl text-stone-900 group-hover/link:text-gold-600 transition-colors truncate">{clinic.name[lang]}</h3>
                                                         <Icons.ExternalLink className="text-stone-300 shrink-0" size={14}/>
                                                     </a>
                                                     {clinic.demo && <span className="text-[10px] font-bold font-sans px-2 py-0.5 rounded border border-dashed border-red-300 text-red-400 bg-red-50 shrink-0">{t.demoBadge}</span>}
                                                 </div>
+                                                <div className="px-4 md:px-6 pb-3"><ClinicTags clinic={clinic} drugList={DRUGS} /></div>
                                                 <div className="grid grid-cols-2 gap-px bg-stone-200 border-t border-stone-200 rounded-b-lg overflow-hidden">
                                                     {DRUGS.map(d => {
                                                         const res = row.byDrug[d];
@@ -2961,6 +3005,7 @@
                                                                         <span className="font-sans text-xl md:text-2xl font-light tracking-tight text-stone-900 whitespace-nowrap">{formatLocal(res.total)}</span>
                                                                         <span className="text-[10px] text-stone-400 font-sans">¥{Math.round(res.total).toLocaleString()}</span>
                                                                         <span className="text-[10px] text-stone-500 font-sans bg-stone-100/70 px-1.5 py-0.5 rounded break-words">{res.breakdown}</span>
+                                                                        <FeeList res={res} showTotal={false} />
                                                                         {res.isBundle && <span className="text-[9px] font-bold font-sans text-stone-700 flex items-center gap-1"><Icons.Star size={9}/> {t.bundleApplied}</span>}
                                                                         {showTW && cartTW && <SaveTag clinicYen={res.total} twYen={cartTW.yen} />}
                                                                     </>
