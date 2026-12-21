@@ -1385,6 +1385,8 @@
                 drugLabel: '藥品',
                 drugMulti: '可複選',
                 cartTitle: '要買的劑量',
+                deliveryAuto: '在地診所到院取藥',
+                deliveryShip: '全部寄送',
                 mixFee: '混搭劑量附加費',
                 bulkFee: '大量購買附加費',
                 bulkFeeTag: (fee, n) => `超過${n}個月+¥${fee.toLocaleString()}`,
@@ -1512,6 +1514,8 @@
                 drugLabel: 'Product',
                 drugMulti: 'multi-select',
                 cartTitle: 'Doses to buy',
+                deliveryAuto: 'Pick up if local',
+                deliveryShip: 'Ship everything',
                 mixFee: 'Mixed-dose fee',
                 bulkFee: 'Bulk order fee',
                 bulkFeeTag: (fee, n) => `Over ${n} mo. +¥${fee.toLocaleString()}`,
@@ -1660,6 +1664,8 @@
             const [chineseFilter, setChineseFilter] = React.useState(false);
             const [needPrescription, setNeedPrescription] = React.useState(false);
             const [region, setRegion] = React.useState('all');
+            // 取藥方式：'auto' = 診所在所在地就到院取藥（免運）；'ship' = 一律寄送
+            const [delivery, setDelivery] = React.useState('auto');
             const [allowSplit, setAllowSplit] = React.useState(true);
             const [showTW, setShowTW] = React.useState(() => { try { return new URLSearchParams(window.location.search).get('tw') === '1'; } catch (e) { return false; } });
             const [cart, setCart] = React.useState(EMPTY_CART);
@@ -1841,7 +1847,7 @@
 
             // locations 含 'nationwide'（全國連鎖）時，視為每個地區都有實體診所
             const hasLocation = (clinic, regionId) => !!(clinic.locations && (clinic.locations.includes(regionId) || clinic.locations.includes('nationwide')));
-            const isOfflineFor = (clinic) => region !== 'all' && region !== 'online' && hasLocation(clinic, region);
+            const isOfflineFor = (clinic) => delivery !== 'ship' && region !== 'all' && region !== 'online' && hasLocation(clinic, region);
 
             // months：這次買幾個月；達到 freeRegMinMonths（買滿 N 個月免診療費）就不收
             const getRegFee = (clinic, months) => {
@@ -1875,7 +1881,7 @@
                 if (userRegion === 'all' || userRegion === 'online') {
                     shippingCost = (clinic.shipping_rules && clinic.shipping_rules.default) ? clinic.shipping_rules.default : clinic.fees.shippingNum;
                 } else {
-                    if (hasLocation(clinic, userRegion)) return 0;
+                    if (delivery !== 'ship' && hasLocation(clinic, userRegion)) return 0;
                     if (clinic.shipping_rules) {
                         shippingCost = clinic.shipping_rules[userRegion] || clinic.shipping_rules.default || clinic.fees.shippingNum;
                     } else {
@@ -2128,6 +2134,7 @@
                 if (chineseFilter && !c.tags.some(tag => tag.en === 'Chinese Support')) return false;
                 if (needPrescription && !c.hasPrescription) return false;
                 if (region === 'online' && c.offlineOnly) return false;
+                if (delivery === 'ship' && c.offlineOnly) return false; // 只能到院取藥的診所無法寄送
                 if (region !== 'all' && region !== 'online' && c.offlineOnly) {
                     if (!hasLocation(c, region)) return false;
                 }
@@ -2652,16 +2659,23 @@
                             {REGIONS.map(r => <option key={r.id} value={r.id}>{lang === 'zh' ? r.zh : r.en}</option>)}
                         </select>
                     </div>
+                    <div className={wrapCls(sm)}>
+                        <select className={`${selCls(sm)} ${delivery === 'ship' ? 'border-gold-400 font-bold' : ''}`} value={delivery} onChange={(e) => setDelivery(e.target.value)}>
+                            <option value="auto">{t.deliveryAuto}</option>
+                            <option value="ship">{t.deliveryShip}</option>
+                        </select>
+                    </div>
                 </>
             );
 
             // 已更改的篩選數量（顯示在手機「篩選」按鈕上）
-            const activeFilterCount = (userType !== 'new' ? 1 : 0) + (chineseFilter ? 1 : 0) + (needPrescription ? 1 : 0) + (region !== 'all' ? 1 : 0);
+            const activeFilterCount = (userType !== 'new' ? 1 : 0) + (chineseFilter ? 1 : 0) + (needPrescription ? 1 : 0) + (region !== 'all' ? 1 : 0) + (delivery === 'ship' ? 1 : 0);
             const activeFilterSummary = [
                 userType !== 'new' ? t.userReturning : null,
                 chineseFilter ? t.filterChinese : null,
                 needPrescription ? t.rxNeed : null,
                 region !== 'all' ? (lang === 'zh' ? REGIONS.find(r => r.id === region).zh.split(' ')[0] : REGIONS.find(r => r.id === region).en) : null,
+                delivery === 'ship' ? t.deliveryShip : null,
             ].filter(Boolean).join('・');
 
             const FilterButton = ({ className = '' }) => (
@@ -2775,7 +2789,7 @@
                                     </button>
                                 </div>
                                 <div className="space-y-3">
-                                    <label className="block text-xs font-bold text-stone-400 uppercase tracking-wider">{t.userTypeLabel} / {t.filterLabel} / {t.rxFilterLabel} / {t.regionLabel}</label>
+                                    <label className="block text-xs font-bold text-stone-400 uppercase tracking-wider">{t.filterLabel}</label>
                                     {renderFilterSelects()}
                                     <button onClick={() => setShowMobileFilters(false)} className="w-full bg-stone-900 text-white py-3 rounded-lg font-sans font-bold !mt-6 shadow-lg active:scale-95 transition-transform">{t.applyFilter}</button>
                                 </div>
@@ -2802,7 +2816,7 @@
                             <span className="hidden md:inline-flex"><TWToggle /></span>
                             <span className="md:hidden"><FilterButton /></span>
                         </div>
-                        <div className="hidden md:grid grid-cols-4 gap-2">
+                        <div className="hidden md:grid grid-cols-5 gap-2">
                             {renderFilterSelects(true)}
                         </div>
                         <div className="flex md:hidden items-center justify-between gap-2 min-w-0">
