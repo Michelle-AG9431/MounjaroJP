@@ -1385,7 +1385,10 @@
                 drugLabel: '藥品',
                 drugMulti: '可複選',
                 cartTitle: '要買的劑量',
-                deliveryAuto: '在地診所到院取藥',
+                deliveryAuto: '現場取貨・寄送都可',
+                deliveryLabel: '取藥方式',
+                supportLabel: '服務語言',
+                deliveryPickup: '只看到院取藥',
                 deliveryShip: '全部寄送',
                 mixFee: '混搭劑量附加費',
                 bulkFee: '大量購買附加費',
@@ -1456,7 +1459,7 @@
                 userNew: '初診 (New)',
                 userReturning: '複診 (Returning)',
                 filterLabel: '篩選',
-                filterAll: '全部診所',
+                filterAll: '日語',
                 filterChinese: '中文服務',
                 rxFilterLabel: '處方籤需求',
                 rxAll: '不需處方籤',
@@ -1468,7 +1471,7 @@
                 modeLabel: '模式',
                 dosageLabel: '劑量選擇',
                 durationLabel: '方案時長',
-                regionLabel: '所在地區',
+                regionLabel: '旅遊地點',
                 mobileFilterBtn: '篩選 / Filters',
                 closeFilter: '關閉 / Close',
                 applyFilter: '套用 / Apply',
@@ -1514,7 +1517,10 @@
                 drugLabel: 'Product',
                 drugMulti: 'multi-select',
                 cartTitle: 'Doses to buy',
-                deliveryAuto: 'Pick up if local',
+                deliveryAuto: 'Pick-up or shipping',
+                deliveryLabel: 'Delivery',
+                supportLabel: 'Language support',
+                deliveryPickup: 'Pick-up only',
                 deliveryShip: 'Ship everything',
                 mixFee: 'Mixed-dose fee',
                 bulkFee: 'Bulk order fee',
@@ -1585,7 +1591,7 @@
                 userNew: 'New (First Time)',
                 userReturning: 'Returning',
                 filterLabel: 'Filter',
-                filterAll: 'All Clinics',
+                filterAll: 'Japanese',
                 filterChinese: 'Chinese Support',
                 rxFilterLabel: 'Prescription',
                 rxAll: 'No Need Prescription',
@@ -1597,7 +1603,7 @@
                 modeLabel: 'Mode',
                 dosageLabel: 'Dosage',
                 durationLabel: 'Duration',
-                regionLabel: 'Your Region',
+                regionLabel: 'Travel destination',
                 mobileFilterBtn: 'Filters',
                 closeFilter: 'Close',
                 applyFilter: 'Apply',
@@ -1664,7 +1670,7 @@
             const [chineseFilter, setChineseFilter] = React.useState(false);
             const [needPrescription, setNeedPrescription] = React.useState(false);
             const [region, setRegion] = React.useState('all');
-            // 取藥方式：'auto' = 診所在所在地就到院取藥（免運）；'ship' = 一律寄送
+            // 取藥方式：'auto' = 在地診所到院、其他寄送；'pickup' = 只看能到院取藥的診所；'ship' = 一律寄送
             const [delivery, setDelivery] = React.useState('auto');
             const [allowSplit, setAllowSplit] = React.useState(true);
             const [showTW, setShowTW] = React.useState(() => { try { return new URLSearchParams(window.location.search).get('tw') === '1'; } catch (e) { return false; } });
@@ -1847,7 +1853,13 @@
 
             // locations 含 'nationwide'（全國連鎖）時，視為每個地區都有實體診所
             const hasLocation = (clinic, regionId) => !!(clinic.locations && (clinic.locations.includes(regionId) || clinic.locations.includes('nationwide')));
-            const isOfflineFor = (clinic) => delivery !== 'ship' && region !== 'all' && region !== 'online' && hasLocation(clinic, region);
+            const isOfflineFor = (clinic) => {
+                if (delivery === 'ship') return false;
+                const anyRegion = region === 'all' || region === 'online';
+                // 只看到院、又沒選地區：有實體診所的都算可到院
+                if (delivery === 'pickup' && anyRegion) return !!(clinic.locations && clinic.locations.length);
+                return !anyRegion && hasLocation(clinic, region);
+            };
 
             // months：這次買幾個月；達到 freeRegMinMonths（買滿 N 個月免診療費）就不收
             const getRegFee = (clinic, months) => {
@@ -1875,6 +1887,7 @@
             };
 
             const getShippingFee = (clinic, userRegion, months) => {
+                if (delivery === 'pickup' && isOfflineFor(clinic)) return 0;
                 if (clinic.freeShippingMinMonths && months >= clinic.freeShippingMinMonths) return 0;
 
                 let shippingCost = 0;
@@ -2135,6 +2148,7 @@
                 if (needPrescription && !c.hasPrescription) return false;
                 if (region === 'online' && c.offlineOnly) return false;
                 if (delivery === 'ship' && c.offlineOnly) return false; // 只能到院取藥的診所無法寄送
+                if (delivery === 'pickup' && !isOfflineFor(c)) return false; // 只看到院：線上／外地診所不列
                 if (region !== 'all' && region !== 'online' && c.offlineOnly) {
                     if (!hasLocation(c, region)) return false;
                 }
@@ -2632,18 +2646,26 @@
             const wrapCls = (sm) => `custom-select-wrapper${sm ? ' sm' : ''}`;
             const renderFilterSelects = (sm) => (
                 <>
+                    <label className="block min-w-0">
+                        <span className="block text-[10px] font-sans font-bold text-stone-400 mb-0.5 truncate">{t.userTypeLabel}</span>
                     <div className={wrapCls(sm)}>
                         <select className={`${selCls(sm)} ${userType !== 'new' ? 'border-gold-400 font-bold' : ''}`} value={userType} onChange={(e) => setUserType(e.target.value)}>
                             <option value="new">{t.userNew}</option>
                             <option value="returning">{t.userReturning}</option>
                         </select>
                     </div>
+                    </label>
+                    <label className="block min-w-0">
+                        <span className="block text-[10px] font-sans font-bold text-stone-400 mb-0.5 truncate">{t.supportLabel}</span>
                     <div className={wrapCls(sm)}>
                         <select className={`${selCls(sm)} ${chineseFilter ? 'border-gold-400 font-bold' : ''}`} value={chineseFilter ? 'chinese' : 'all'} onChange={(e) => setChineseFilter(e.target.value === 'chinese')}>
                             <option value="all">{t.filterAll}</option>
                             <option value="chinese">{t.filterChinese}</option>
                         </select>
                     </div>
+                    </label>
+                    <label className="block min-w-0">
+                        <span className="block text-[10px] font-sans font-bold text-stone-400 mb-0.5 truncate">{t.rxFilterLabel}</span>
                     <div className={wrapCls(sm)}>
                         <select
                             className={`${selCls(sm)} ${needPrescription ? 'bg-gold-50 border-gold-400 font-bold text-stone-900' : ''}`}
@@ -2654,28 +2676,36 @@
                             <option value="true">{t.rxNeed}</option>
                         </select>
                     </div>
+                    </label>
+                    <label className="block min-w-0">
+                        <span className="block text-[10px] font-sans font-bold text-stone-400 mb-0.5 truncate">{t.regionLabel}</span>
                     <div className={wrapCls(sm)}>
                         <select className={`${selCls(sm)} ${region !== 'all' ? 'border-gold-400 font-bold' : ''}`} value={region} onChange={(e) => setRegion(e.target.value)}>
-                            {REGIONS.map(r => <option key={r.id} value={r.id}>{lang === 'zh' ? r.zh : r.en}</option>)}
+                            {REGIONS.filter(r => r.id !== 'online').map(r => <option key={r.id} value={r.id}>{lang === 'zh' ? r.zh : r.en}</option>)}
                         </select>
                     </div>
+                    </label>
+                    <label className="block min-w-0">
+                        <span className="block text-[10px] font-sans font-bold text-stone-400 mb-0.5 truncate">{t.deliveryLabel}</span>
                     <div className={wrapCls(sm)}>
-                        <select className={`${selCls(sm)} ${delivery === 'ship' ? 'border-gold-400 font-bold' : ''}`} value={delivery} onChange={(e) => setDelivery(e.target.value)}>
+                        <select className={`${selCls(sm)} ${delivery !== 'auto' ? 'border-gold-400 font-bold' : ''}`} value={delivery} onChange={(e) => setDelivery(e.target.value)}>
                             <option value="auto">{t.deliveryAuto}</option>
+                            <option value="pickup">{t.deliveryPickup}</option>
                             <option value="ship">{t.deliveryShip}</option>
                         </select>
                     </div>
+                    </label>
                 </>
             );
 
             // 已更改的篩選數量（顯示在手機「篩選」按鈕上）
-            const activeFilterCount = (userType !== 'new' ? 1 : 0) + (chineseFilter ? 1 : 0) + (needPrescription ? 1 : 0) + (region !== 'all' ? 1 : 0) + (delivery === 'ship' ? 1 : 0);
+            const activeFilterCount = (userType !== 'new' ? 1 : 0) + (chineseFilter ? 1 : 0) + (needPrescription ? 1 : 0) + (region !== 'all' ? 1 : 0) + (delivery !== 'auto' ? 1 : 0);
             const activeFilterSummary = [
                 userType !== 'new' ? t.userReturning : null,
                 chineseFilter ? t.filterChinese : null,
                 needPrescription ? t.rxNeed : null,
                 region !== 'all' ? (lang === 'zh' ? REGIONS.find(r => r.id === region).zh.split(' ')[0] : REGIONS.find(r => r.id === region).en) : null,
-                delivery === 'ship' ? t.deliveryShip : null,
+                delivery === 'ship' ? t.deliveryShip : delivery === 'pickup' ? t.deliveryPickup : null,
             ].filter(Boolean).join('・');
 
             const FilterButton = ({ className = '' }) => (
