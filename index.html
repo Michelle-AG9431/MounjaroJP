@@ -1955,20 +1955,27 @@
             const calculateOptimalCombination = (clinic, dosage, targetMonths, activePrices) => {
                 if (!activePrices) return null;
                 let plans = activePrices[dosage];
-                if (!plans) return null;
-                plans = filterPricesByUserType(plans);
+                if (!plans || plans.length === 0) return null;
+                // 複診不能用初回價；初診時初回價和一般價都保留（初回價最多只用一次）
+                if (userType === 'returning') plans = plans.filter(p => p.type !== 'initial');
                 if (plans.length === 0) return null;
 
                 // 防呆：價目表有剛好這個月數的方案，就直接用它（診所不會讓你拆成 2個月+1個月 來買 3個月）
-                const exact = plans.find(p => Math.abs(p.months - targetMonths) < 1e-9);
-                if (exact) return { cost: exact.price, plans: [exact] };
+                const exacts = plans.filter(p => Math.abs(p.months - targetMonths) < 1e-9);
+                if (exacts.length) {
+                    const e = exacts.reduce((m, p) => (p.price < m.price ? p : m));
+                    return { cost: e.price, plans: [e] };
+                }
 
                 const maxUnits = Math.round(targetMonths * 2);
+                const regular = plans.filter(p => p.type !== 'initial');
+                const initials = plans.filter(p => p.type === 'initial');
+
+                // 先只用一般價算出每種月數的最便宜組合
                 const dp = new Array(maxUnits + 1).fill(null);
                 dp[0] = { cost: 0, plans: [] };
-
                 if (clinic.singleUsePlans) {
-                    for (let plan of plans) {
+                    for (let plan of regular) {
                         const planUnits = Math.round(plan.months * 2);
                         for (let i = maxUnits; i >= planUnits; i--) {
                             const remainder = i - planUnits;
@@ -1980,7 +1987,7 @@
                     }
                 } else {
                     for (let i = 1; i <= maxUnits; i++) {
-                        for (let plan of plans) {
+                        for (let plan of regular) {
                             const planUnits = Math.round(plan.months * 2);
                             if (planUnits <= i) {
                                 const remainder = i - planUnits;
@@ -1992,7 +1999,16 @@
                         }
                     }
                 }
-                return dp[maxUnits];
+
+                // 再試「初回價 1 次 + 其餘用一般價」，取較便宜的
+                let best = dp[maxUnits];
+                initials.forEach(ip => {
+                    const u = Math.round(ip.months * 2);
+                    if (u > maxUnits || !dp[maxUnits - u]) return;
+                    const cost = dp[maxUnits - u].cost + ip.price;
+                    if (!best || cost < best.cost) best = { cost, plans: [ip, ...dp[maxUnits - u].plans] };
+                });
+                return best;
             };
 
             const getSmartPrices = (clinic, dosage, targetDuration, drug) => {
@@ -2280,13 +2296,14 @@
                             const optimal = calculateOptimalCombination(clinic, dosage, months, activePrices);
                             if (!optimal) { possible = false; return; }
                             totalMeds += optimal.cost;
+                            // 依「月數 + 是否初回價」分組，初回價和一般價分開顯示
                             const counts = {};
-                            optimal.plans.forEach(p => { counts[p.months] = (counts[p.months] || 0) + 1; });
-                            const parts = Object.keys(counts).sort((a, b) => parseFloat(b) - parseFloat(a)).map(m => {
-                                const c = counts[m];
+                            optimal.plans.forEach(p => { const k = `${p.months}|${p.type === 'initial' ? 'i' : ''}`; counts[k] = (counts[k] || 0) + 1; });
+                            const parts = Object.keys(counts).sort((a, b) => parseFloat(b) - parseFloat(a) || (a.endsWith('i') ? -1 : 1)).map(k => {
+                                const c = counts[k];
+                                const [m, ini] = k.split('|');
                                 let label = getLabel(parseFloat(m));
-                                const plan = optimal.plans.find(p => p.months === parseFloat(m));
-                                if (plan && plan.type === 'initial') label += ` (${t.firstTime})`;
+                                if (ini) label += ` (${t.firstTime})`;
                                 return c > 1 ? `${label} x${c}` : label;
                             });
                             breakdownArr.push(`${dosage} [${parts.join(' + ')}]`);
