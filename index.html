@@ -1151,7 +1151,9 @@
                 p[key] = p[key] || {};
                 p[key][dosage] = p[key][dosage] || [];
                 const plan = { price, months };
-                if (String(r.type || '').trim().toLowerCase() === 'initial') plan.type = 'initial';
+                const ty = String(r.type || '').trim().toLowerCase();
+                if (ty === 'initial' || ty === '初回' || ty === '初診') plan.type = 'initial';
+                else if (/^(return|returning|repeat|repeater|複診|回診|リピーター)$/.test(ty)) plan.type = 'return'; // 複診限定價
                 const combo = parseCombo(r.combo);
                 if (combo) plan.combo = combo;
                 p[key][dosage].push(plan);
@@ -1912,6 +1914,7 @@
             const filterPricesByUserType = (prices) => {
                 if (!prices) return [];
                 if (userType === 'returning') return prices.filter(p => p.type !== 'initial');
+                prices = prices.filter(p => p.type !== 'return'); // 複診限定價：初診看不到
                 const initialMonths = prices.filter(p => p.type === 'initial').map(p => p.months);
                 return prices.filter(p => p.type === 'initial' || !initialMonths.includes(p.months));
             };
@@ -1956,8 +1959,10 @@
                 if (!activePrices) return null;
                 let plans = activePrices[dosage];
                 if (!plans || plans.length === 0) return null;
-                // 複診不能用初回價；初診時初回價和一般價都保留（初回價最多只用一次）
+                // 複診：不能用初回價，可用一般價和複診限定價（type = return）
+                // 初診：不能用複診限定價；初回價和一般價都保留（初回價最多只用一次）
                 if (userType === 'returning') plans = plans.filter(p => p.type !== 'initial');
+                else plans = plans.filter(p => p.type !== 'return');
                 if (plans.length === 0) return null;
 
                 // 防呆：價目表有剛好這個月數的方案，就直接用它（診所不會讓你拆成 2個月+1個月 來買 3個月）
@@ -2258,11 +2263,17 @@
                             filterPricesByUserType(plans).forEach(pl => {
                                 let comp = pl.combo;
                                 if (!comp) {
-                                    const each = pl.months / doses.length;
-                                    if (!Number.isInteger(each) || each < 1) return;
+                                    const each = pl.months / doses.length;   // 例：1 個月的 2.5mg+5mg = 各 0.5 個月（各 2 支）
+                                    if (each < 0.5) return;
                                     comp = Object.fromEntries(doses.map(d => [d, each]));
                                 }
-                                packages.push({ key, plan: pl, comp, label: pl.combo ? `${t.packageLabel}(${t.comboDetail(pl.combo)})` : dosageLabel(key) });
+                                // 計算機以「整月」為單位：半個月的組合就當成「2 組一起買」
+                                let mult = 1;
+                                while (mult < 4 && !Object.values(comp).every(m => Number.isInteger(Math.round(m * mult * 1e6) / 1e6))) mult++;
+                                if (!Object.values(comp).every(m => Number.isInteger(Math.round(m * mult * 1e6) / 1e6))) return;
+                                if (mult > 1 && pl.type === 'initial') return; // 初回價只能買一次，不能湊成多組
+                                const unitComp = Object.fromEntries(Object.entries(comp).map(([d, m]) => [d, Math.round(m * mult * 1e6) / 1e6]));
+                                packages.push({ key, plan: { ...pl, price: pl.price * mult }, mult, comp: unitComp, label: pl.combo ? `${t.packageLabel}(${t.comboDetail(pl.combo)})` : dosageLabel(key) });
                             });
                         });
                         const individualCost = (comp) => {
@@ -2286,7 +2297,7 @@
                             if (!best) break;
                             totalMeds += best.pk.plan.price;
                             Object.entries(best.pk.comp).forEach(([d, m]) => { tempCart[d] -= m; });
-                            used[best.pk.label] = (used[best.pk.label] || 0) + 1;
+                            used[best.pk.label] = (used[best.pk.label] || 0) + best.pk.mult;
                             bundleApplied = true;
                         }
                         Object.entries(used).forEach(([label, n]) => breakdownArr.push(`${label} x ${n}`));
