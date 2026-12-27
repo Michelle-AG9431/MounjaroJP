@@ -1115,7 +1115,8 @@
                     locations: splitList(r.locations, ',').map(l => /^(nationwide|全國|全国|全日本|japan)$/i.test(l) ? 'nationwide' : l),
                     tags,
                     offlineOnly: toBool(r.offline_only),
-                    hasPrescription: toBool(r.has_prescription),
+                    // has_prescription 填 required／必須／一律 = 這間一定要開處方籤（選「不需處方籤」時不顯示）
+                    hasPrescription: toBool(r.has_prescription) || /^(required|must|always|必須|必需|必要|一律|強制)$/i.test(String(r.has_prescription == null ? '' : r.has_prescription).trim()),
                     prescriptionFee: toNum(r.prescription_fee) || 0,
                     freeShipping: toBool(r.free_shipping),
                     fees,
@@ -1123,6 +1124,9 @@
                     updatedAt: String(r.updated_at || ''),
                     products: {},
                 };
+                // map：Google Map 分享連結；也可以只填搜尋字（例如連鎖診所名稱），會自動開 Google Map 搜尋
+                if (String(r.map || '').trim()) c.map = String(r.map).trim();
+                if (/^(required|must|always|必須|必需|必要|一律|強制)$/i.test(String(r.has_prescription == null ? '' : r.has_prescription).trim())) c.prescriptionRequired = true;
                 // 個別藥品限購月數（空白 = 沿用 max_total_months）
                 const perDrugMax = { mounjaro: toNum(r.max_months_mounjaro), zepbound: toNum(r.max_months_zepbound) };
                 const perDrugStatus = { mounjaro: normStatus(r.status_mounjaro), zepbound: normStatus(r.status_zepbound) };
@@ -1227,7 +1231,7 @@
 
         // ---------- clinics → Google Sheets 表格（匯出用） ----------
         const CLINIC_COLUMNS = [
-            'active', 'id', 'name_zh', 'name_en', 'link', 'locations', 'offline_only',
+            'active', 'id', 'name_zh', 'name_en', 'link', 'map', 'locations', 'offline_only',
             'has_prescription', 'prescription_fee',
             'reg_initial', 'reg_returning', 'reg_offline', 'reg_online',
             'online_fee_initial', 'online_fee_returning', 'offline_discount',
@@ -1249,9 +1253,9 @@
             list.map(normalizeClinic).forEach(c => {
                 const f = c.fees || {};
                 clinics.push({
-                    active: 'TRUE', id: c.id, name_zh: c.name.zh, name_en: c.name.en, link: v(c.link),
+                    active: 'TRUE', id: c.id, name_zh: c.name.zh, name_en: c.name.en, link: v(c.link), map: v(c.map),
                     locations: (c.locations || []).join(','), offline_only: b(c.offlineOnly),
-                    has_prescription: b(c.hasPrescription), prescription_fee: v(c.prescriptionFee),
+                    has_prescription: c.prescriptionRequired ? 'required' : b(c.hasPrescription), prescription_fee: v(c.prescriptionFee),
                     reg_initial: v(f.initialNum), reg_returning: v(f.returningNum),
                     reg_offline: v(f.offlineRegFee), reg_online: v(f.onlineRegFee),
                     online_fee_initial: v(c.initialOnlineFee), online_fee_returning: v(c.returningOnlineFee),
@@ -1325,6 +1329,7 @@
 
         // Icons
         const Icons = {
+            MapPin: ({size=14, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>,
             ExternalLink: ({size=14, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter" className={className}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>,
             Info: ({size=14, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter" className={className}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>,
             Truck: ({size=14, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter" className={className}><rect x="1" y="3" width="15" height="13"></rect><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"></polygon><circle cx="5.5" cy="18.5" r="2.5"></circle><circle cx="18.5" cy="18.5" r="2.5"></circle></svg>,
@@ -2181,8 +2186,9 @@
 
             // 共用篩選（不含藥品）
             const baseFilteredClinics = clinics.filter(c => {
-                if (chineseFilter && !c.tags.some(tag => tag.en === 'Chinese Support')) return false;
+                if (chineseFilter && !c.tags.some(tag => /^(中文服務|中文服务|中文對應|中文对应|中文看診|中文診療)$/.test(String(tag.zh || '').trim()) || /^chinese (support|service|speaking|available|ok)$/i.test(String(tag.en || '').trim()))) return false; // 看中文標籤或英文標籤，任一個寫中文服務就算
                 if (needPrescription && !c.hasPrescription) return false;
+                if (!needPrescription && c.prescriptionRequired) return false; // 一定要開處方籤的診所，選「不需處方籤」時不列
                 if (region === 'online' && c.offlineOnly) return false;
                 if (delivery === 'ship' && c.offlineOnly) return false; // 只能到院取藥的診所無法寄送
                 if (delivery === 'pickup' && !isOfflineFor(c)) return false; // 只看到院：線上／外地診所不列
@@ -2515,6 +2521,25 @@
             };
 
             // 診所標籤（運費、限購、接單狀態、處方籤、自訂標籤）
+            // Google Map 小圖示：試算表 map 欄有填才顯示
+            const mapUrlOf = (clinic) => {
+                const m = String(clinic.map || '').trim();
+                if (!m) return '';
+                if (/^https?:\/\//i.test(m)) return m;
+                return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m);
+            };
+            const MapLink = ({ clinic, size = 14 }) => {
+                const url = mapUrlOf(clinic);
+                if (!url) return null;
+                return (
+                    <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+                       title="Google Map" aria-label="Google Map"
+                       className="shrink-0 inline-flex items-center justify-center text-stone-300 hover:text-gold-600 transition-colors p-1 -m-1">
+                        <Icons.MapPin size={size} />
+                    </a>
+                );
+            };
+
             const ClinicTags = ({ clinic, drugList }) => (
                 <div className="flex flex-wrap items-center gap-1.5 md:gap-1 min-w-0 md:[&>span]:py-0.5 md:[&>span]:px-1.5 md:[&>span]:tracking-normal md:[&>span]:rounded-sm">
                     {renderShippingBadge(clinic)}
@@ -2999,12 +3024,15 @@
                                                     <div className={`${open ? 'grid' : 'hidden'} md:grid mt-3 gap-2 md:grid-cols-2 min-w-0`}>
                                                         {res.parts.map((p, i) => (
                                                             <div key={p.clinic.id} className="bg-sky-50/50 border border-sky-100 rounded-md px-3 py-2 min-w-0 space-y-1.5">
-                                                                <a href={p.clinic.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 font-sans font-bold text-sm text-stone-800 hover:text-gold-600 min-w-0">
+                                                                <div className="flex items-center gap-1.5 min-w-0">
+                                                                <a href={p.clinic.link} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 font-sans font-bold text-sm text-stone-800 hover:text-gold-600 min-w-0 flex-1">
                                                                     <span className="w-4 h-4 rounded-full bg-sky-600 text-white text-[9px] flex items-center justify-center shrink-0">{i + 1}</span>
                                                                     <span className="truncate">{p.clinic.name[lang]}</span>
                                                                     <Icons.ExternalLink size={11} className="text-stone-300 shrink-0" />
                                                                     <span className="text-[10px] text-stone-400 font-normal ml-auto shrink-0">{getLocationName(p.clinic)}</span>
                                                                 </a>
+                                                                <MapLink clinic={p.clinic} size={13} />
+                                                                </div>
                                                                 <p className="text-[11px] text-stone-600 font-sans bg-white/70 rounded px-1.5 py-0.5 break-words">{p.breakdown}</p>
                                                                 <ClinicTags clinic={p.clinic} drugList={[primaryDrug]} />
                                                                 <FeeList res={p} />
@@ -3029,10 +3057,13 @@
                                                             {res.isBundle && <span className="bg-stone-900 text-white text-[10px] font-bold px-2 py-0.5 rounded tracking-wider font-sans inline-flex items-center gap-1"><Icons.Star size={9}/> {t.bundleApplied}</span>}
                                                             {res.clinic.demo && <span className="text-[10px] font-bold font-sans px-2 py-0.5 rounded border border-dashed border-red-300 text-red-400 bg-red-50">{t.demoBadge}</span>}
                                                         </div>
-                                                        <a href={res.clinic.link} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1.5 group/link min-w-0 max-w-full outline-none">
+                                                        <div className="flex items-center gap-2.5 min-w-0">
+                                                        <a href={res.clinic.link} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1.5 group/link min-w-0 outline-none">
                                                             <h3 className="font-serif text-base md:text-xl text-stone-900 group-hover/link:text-gold-600 transition-colors truncate">{res.clinic.name[lang]}</h3>
                                                             <Icons.ExternalLink className="text-stone-300 shrink-0" size={13}/>
                                                         </a>
+                                                        <MapLink clinic={res.clinic} size={15} />
+                                                        </div>
                                                         <p className="text-[11px] text-stone-500 font-sans mt-0.5 break-words">{res.breakdown}</p>
                                                         {/* 電腦版：標籤一行細細的放在上方 */}
                                                         <div className="hidden md:block mt-2"><ClinicTags clinic={res.clinic} drugList={[primaryDrug]} /></div>
@@ -3077,6 +3108,7 @@
                                                         <h3 className="font-serif text-lg md:text-xl text-stone-900 group-hover/link:text-gold-600 transition-colors truncate">{clinic.name[lang]}</h3>
                                                         <Icons.ExternalLink className="text-stone-300 shrink-0" size={14}/>
                                                     </a>
+                                                    <MapLink clinic={clinic} size={15} />
                                                     {clinic.demo && <span className="text-[10px] font-bold font-sans px-2 py-0.5 rounded border border-dashed border-red-300 text-red-400 bg-red-50 shrink-0">{t.demoBadge}</span>}
                                                 </div>
                                                 <div className="px-4 md:px-6 pb-3"><ClinicTags clinic={clinic} drugList={DRUGS} /></div>
