@@ -1490,6 +1490,7 @@
                 rxAvailable: '提供處方籤',
                 rxFree: '免費處方籤',
                 rxPlus: '處方+',
+                rxRequired: '必須開處方籤',
                 langLabel: '語言',
                 modeLabel: '模式',
                 dosageLabel: '劑量選擇',
@@ -1622,6 +1623,7 @@
                 rxAvailable: 'Rx Available',
                 rxFree: 'Free Rx',
                 rxPlus: 'Rx +',
+                rxRequired: 'Rx required',
                 langLabel: 'Lang',
                 modeLabel: 'Mode',
                 dosageLabel: 'Dosage',
@@ -1905,6 +1907,7 @@
             };
 
             const getPrescriptionFee = (clinic) => {
+                if (clinic.prescriptionRequired) return clinic.prescriptionFee || 0; // 一定要開處方籤：不論篩選都要付
                 if (!needPrescription) return 0;
                 return clinic.hasPrescription ? (clinic.prescriptionFee || 0) : 0;
             };
@@ -2188,7 +2191,6 @@
             const baseFilteredClinics = clinics.filter(c => {
                 if (chineseFilter && !c.tags.some(tag => /^(中文服務|中文服务|中文對應|中文对应|中文看診|中文診療)$/.test(String(tag.zh || '').trim()) || /^chinese (support|service|speaking|available|ok)$/i.test(String(tag.en || '').trim()))) return false; // 看中文標籤或英文標籤，任一個寫中文服務就算
                 if (needPrescription && !c.hasPrescription) return false;
-                if (!needPrescription && c.prescriptionRequired) return false; // 一定要開處方籤的診所，選「不需處方籤」時不列
                 if (region === 'online' && c.offlineOnly) return false;
                 if (delivery === 'ship' && c.offlineOnly) return false; // 只能到院取藥的診所無法寄送
                 if (delivery === 'pickup' && !isOfflineFor(c)) return false; // 只看到院：線上／外地診所不列
@@ -2554,7 +2556,7 @@
                     {clinic.mixDoseFee > 0 && <span className="text-[10px] tracking-widest border border-red-200 text-red-500 bg-red-50 px-2 py-1 font-sans shrink-0">{t.mixFeeTag(clinic.mixDoseFee, clinic.mixDoseFeeExemptMonths)}</span>}
                     {clinic.hasPrescription && (
                         <span className="text-[10px] tracking-widest border border-gold-200 text-gold-700 bg-gold-50/60 px-2 py-1 flex items-center gap-1 font-sans shrink-0">
-                            <Icons.FileText size={10}/> {clinic.prescriptionFee > 0 ? `${t.rxPlus}¥${clinic.prescriptionFee.toLocaleString()}` : t.rxFree}
+                            <Icons.FileText size={10}/> {clinic.prescriptionRequired ? `${t.rxRequired}${clinic.prescriptionFee > 0 ? ` +¥${clinic.prescriptionFee.toLocaleString()}` : ''}` : (clinic.prescriptionFee > 0 ? `${t.rxPlus}¥${clinic.prescriptionFee.toLocaleString()}` : t.rxFree)}
                         </span>
                     )}
                     {clinic.tags.map((tagObj, i) => <span key={i} className="text-[10px] tracking-widest bg-stone-50 text-stone-400 px-2 py-1 font-sans shrink-0">{tagObj[lang]}</span>)}
@@ -2575,7 +2577,7 @@
                         <Row label={t.meds} v={res.meds} />
                         <Row label={t.regFee} v={f.reg} note={f.reg > 0 ? undefined : <span className="text-gold-700">{t.free}</span>} />
                         <Row label={t.shipFee} v={f.ship} note={f.ship > 0 ? undefined : <span className="text-gold-700">{f.offline ? t.pickup : t.freeShip}</span>} />
-                        {needPrescription && <Row label={t.rxFee} v={f.rx} note={f.rx > 0 ? undefined : <span className="text-gold-700">{t.free}</span>} />}
+                        {(needPrescription || (res.clinic && res.clinic.prescriptionRequired)) && <Row label={t.rxFee} v={f.rx} note={f.rx > 0 ? undefined : <span className="text-gold-700">{t.free}</span>} />}
                         {f.online > 0 && <Row label={t.onlineFee} v={f.online} cls="text-red-500" />}
                         {f.mix > 0 && <Row label={t.mixFee} v={f.mix} cls="text-red-500" />}
                         {f.bulk > 0 && <Row label={t.bulkFee} v={f.bulk} cls="text-red-500" />}
@@ -2613,7 +2615,7 @@
                                 {clinic.freeRegMinMonths && <span className="text-[10px] tracking-widest border border-gold-200 text-gold-700 bg-gold-50/60 px-2 py-1 font-sans shrink-0">{t.freeRegMin(clinic.freeRegMinMonths)}</span>}
                                 {clinic.hasPrescription && (
                                     <span className="text-[10px] uppercase tracking-widest border border-gold-200 text-gold-700 bg-gold-50/60 px-2 py-1 flex items-center gap-1 font-sans shrink-0">
-                                        <Icons.FileText size={10}/> {clinic.prescriptionFee > 0 ? `${t.rxPlus}¥${clinic.prescriptionFee.toLocaleString()}` : t.rxFree}
+                                        <Icons.FileText size={10}/> {clinic.prescriptionRequired ? `${t.rxRequired}${clinic.prescriptionFee > 0 ? ` +¥${clinic.prescriptionFee.toLocaleString()}` : ''}` : (clinic.prescriptionFee > 0 ? `${t.rxPlus}¥${clinic.prescriptionFee.toLocaleString()}` : t.rxFree)}
                                     </span>
                                 )}
                                 {clinic.tags.map((tagObj, idx) => <span key={idx} className="text-[10px] uppercase tracking-widest bg-stone-50 text-stone-400 px-2 py-1 font-sans shrink-0">{tagObj[lang]}</span>)}
