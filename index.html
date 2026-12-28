@@ -1684,6 +1684,110 @@
             return ['mounjaro'];
         };
 
+        // ---------- Google Map 連結（試算表 clinics 分頁的 map 欄） ----------
+        // 三種填法可以混用：
+        //   1. 一個連結：https://maps.app.goo.gl/xxx
+        //   2. 只填名稱：SBC湘南美容クリニック → 自動用「名稱 + 目前選的地區」開 Google Map 搜尋
+        //   3. 多間分院，用 | 隔開，每間寫「地區:分院名:連結」：關東:新宿院:https://... | 關西:梅田院:https://...
+        //      （地區可寫 關東／東京／kanto 等；也可以省略地區寫「分院名:連結」）
+        const MAP_REGION_QUERY = { hokkaido: '北海道', tohoku: '東北地方', kanto: '関東', shinetsu: '長野 新潟', hokuriku: '北陸', chubu: '中部地方', kansai: '関西', chugoku: '中国地方', shikoku: '四国', kyushu: '九州', okinawa: '沖縄' };
+        const MAP_REGION_ALIASES = {
+            hokkaido: ['北海道', '札幌'], tohoku: ['東北', '秋田', '青森', '福島', '仙台', '宮城', '岩手', '山形'],
+            kanto: ['關東', '関東', '关东', '東京', '东京', '橫濱', '横浜', '横滨', '千葉', '埼玉', '神奈川'],
+            shinetsu: ['信越', '長野', '新潟', '新瀉'], hokuriku: ['北陸', '金澤', '金沢', '福井', '富山'],
+            chubu: ['中部', '名古屋', '靜岡', '静岡', '愛知', '岐阜', '山梨'],
+            kansai: ['關西', '関西', '关西', '大阪', '京都', '神戶', '神戸', '奈良', '兵庫'],
+            chugoku: ['中國', '中国', '廣島', '広島', '鳥取', '岡山', '山口', '島根'],
+            shikoku: ['四國', '四国', '松山', '德島', '徳島', '高松', '香川', '愛媛', '高知'],
+            kyushu: ['九州', '福岡', '長崎', '熊本', '大分', '宮崎', '鹿兒島', '鹿児島', '佐賀'],
+            okinawa: ['沖繩', '沖縄', '那霸', '那覇'],
+        };
+        const mapRegionId = (txt) => {
+            const v = String(txt || '').trim();
+            if (!v) return '';
+            const low = v.toLowerCase();
+            if (MAP_REGION_QUERY[low]) return low;
+            for (const [id, list] of Object.entries(MAP_REGION_ALIASES)) if (list.some(a => v.includes(a))) return id;
+            return '';
+        };
+        const mapSearchUrl = (q) => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+        const parseMapEntries = (raw) => String(raw || '').split('|').map(x => x.trim()).filter(Boolean).map(part => {
+            const at = part.search(/https?:\/\//i);
+            const url = at >= 0 ? part.slice(at).trim() : '';
+            const pre = (at >= 0 ? part.slice(0, at) : part).split(/[:：]/).map(x => x.trim()).filter(Boolean);
+            if (url) {
+                let regionId = '', label = '';
+                if (pre.length >= 2) { regionId = mapRegionId(pre[0]); label = pre.slice(1).join(' '); }
+                else if (pre.length === 1) { regionId = mapRegionId(pre[0]); label = pre[0]; }
+                return { regionId, label, url };
+            }
+            // 沒有連結 = 名稱搜尋（可寫「地區:名稱」）
+            if (pre.length >= 2 && mapRegionId(pre[0])) return { regionId: mapRegionId(pre[0]), label: pre.slice(1).join(' '), query: pre.slice(1).join(' ') };
+            return { regionId: '', label: pre.join(' '), query: pre.join(' ') };
+        });
+        const MapLink = ({ clinic, size = 14, region = 'all', lang = 'zh' }) => {
+            const [open, setOpen] = React.useState(false);
+            const boxRef = React.useRef(null);
+            React.useEffect(() => {
+                if (!open) return;
+                const close = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+                document.addEventListener('click', close, true);
+                return () => document.removeEventListener('click', close, true);
+            }, [open]);
+            const entries = parseMapEntries(clinic.map);
+            if (!entries.length) return null;
+            const sel = region && region !== 'all' && region !== 'online' ? region : '';
+            const urlOf = (e) => {
+                if (e.url) return e.url;
+                const area = sel && !e.regionId ? MAP_REGION_QUERY[sel] : '';
+                return mapSearchUrl(area ? `${e.query} ${area}` : e.query);
+            };
+            let list = entries;
+            if (sel) {
+                const inArea = entries.filter(e => e.regionId === sel || !e.regionId);
+                if (inArea.length) list = inArea;
+            }
+            const pinCls = "shrink-0 inline-flex items-center justify-center text-gold-500 hover:text-red-500 active:text-red-500 transition-colors p-1 -m-1";
+            if (list.length === 1) {
+                return (
+                    <a href={urlOf(list[0])} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
+                       title="Google Map" aria-label="Google Map" className={pinCls}>
+                        <Icons.MapPin size={size} />
+                    </a>
+                );
+            }
+            // 多間分院：點了跳出小選單
+            const regionName = (id) => { const r = REGIONS.find(x => x.id === id); return r ? (lang === 'zh' ? r.zh.split(' ')[0] : r.en) : (lang === 'zh' ? '其他' : 'Other'); };
+            const groups = [];
+            list.forEach(e => { const k = e.regionId || ''; let g = groups.find(x => x.k === k); if (!g) groups.push(g = { k, items: [] }); g.items.push(e); });
+            const showHeads = groups.length > 1;
+            return (
+                <span ref={boxRef} className="relative shrink-0 inline-flex" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" onClick={() => setOpen(o => !o)} title="Google Map" aria-label="Google Map" aria-expanded={open}
+                        className={`${pinCls} ${open ? 'text-red-500' : ''}`}>
+                        <Icons.MapPin size={size} />
+                        <span className="text-[10px] font-sans font-bold ml-0.5 leading-none">{list.length}</span>
+                    </button>
+                    {open && (
+                        <div className="absolute left-0 top-full mt-1.5 z-40 bg-white border border-stone-200 rounded-md shadow-lg py-1 min-w-[150px] max-w-[240px] max-h-[50vh] overflow-y-auto font-sans text-left">
+                            {groups.map(g => (
+                                <div key={g.k || 'none'}>
+                                    {showHeads && <div className="px-3 pt-1.5 pb-0.5 text-[10px] font-bold text-stone-400">{regionName(g.k)}</div>}
+                                    {g.items.map((e, i) => (
+                                        <a key={i} href={urlOf(e)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}
+                                           className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-stone-700 hover:bg-gold-50 hover:text-red-500 whitespace-nowrap">
+                                            <Icons.MapPin size={12} className="text-gold-500 shrink-0" />
+                                            <span className="truncate">{e.label || clinic.name[lang]}</span>
+                                        </a>
+                                    ))}
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </span>
+            );
+        };
+
         const TirzepatideBoutique = () => {
             const [lang, setLang] = React.useState('zh');
             // 只保留自由組合計算機（標準比價的程式仍保留在下方，但不會顯示）
@@ -2523,25 +2627,6 @@
             };
 
             // 診所標籤（運費、限購、接單狀態、處方籤、自訂標籤）
-            // Google Map 小圖示：試算表 map 欄有填才顯示
-            const mapUrlOf = (clinic) => {
-                const m = String(clinic.map || '').trim();
-                if (!m) return '';
-                if (/^https?:\/\//i.test(m)) return m;
-                return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(m);
-            };
-            const MapLink = ({ clinic, size = 14 }) => {
-                const url = mapUrlOf(clinic);
-                if (!url) return null;
-                return (
-                    <a href={url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}
-                       title="Google Map" aria-label="Google Map"
-                       className="shrink-0 inline-flex items-center justify-center text-gold-500 hover:text-red-500 active:text-red-500 transition-colors p-1 -m-1">
-                        <Icons.MapPin size={size} />
-                    </a>
-                );
-            };
-
             const ClinicTags = ({ clinic, drugList }) => (
                 <div className="flex flex-wrap items-center gap-1.5 md:gap-1 min-w-0 md:[&>span]:py-0.5 md:[&>span]:px-1.5 md:[&>span]:tracking-normal md:[&>span]:rounded-sm">
                     {renderShippingBadge(clinic)}
@@ -3033,7 +3118,7 @@
                                                                     <Icons.ExternalLink size={11} className="text-stone-300 shrink-0" />
                                                                     <span className="text-[10px] text-stone-400 font-normal ml-auto shrink-0">{getLocationName(p.clinic)}</span>
                                                                 </a>
-                                                                <MapLink clinic={p.clinic} size={13} />
+                                                                <MapLink clinic={p.clinic} size={13} region={region} lang={lang} />
                                                                 </div>
                                                                 <p className="text-[11px] text-stone-600 font-sans bg-white/70 rounded px-1.5 py-0.5 break-words">{p.breakdown}</p>
                                                                 <ClinicTags clinic={p.clinic} drugList={[primaryDrug]} />
@@ -3064,7 +3149,7 @@
                                                             <h3 className="font-serif text-base md:text-xl text-stone-900 group-hover/link:text-gold-600 transition-colors truncate">{res.clinic.name[lang]}</h3>
                                                             <Icons.ExternalLink className="text-stone-300 shrink-0" size={13}/>
                                                         </a>
-                                                        <MapLink clinic={res.clinic} size={15} />
+                                                        <MapLink clinic={res.clinic} size={15} region={region} lang={lang} />
                                                         </div>
                                                         <p className="text-[11px] text-stone-500 font-sans mt-0.5 break-words">{res.breakdown}</p>
                                                         {/* 電腦版：標籤一行細細的放在上方 */}
@@ -3110,7 +3195,7 @@
                                                         <h3 className="font-serif text-lg md:text-xl text-stone-900 group-hover/link:text-gold-600 transition-colors truncate">{clinic.name[lang]}</h3>
                                                         <Icons.ExternalLink className="text-stone-300 shrink-0" size={14}/>
                                                     </a>
-                                                    <MapLink clinic={clinic} size={15} />
+                                                    <MapLink clinic={clinic} size={15} region={region} lang={lang} />
                                                     {clinic.demo && <span className="text-[10px] font-bold font-sans px-2 py-0.5 rounded border border-dashed border-red-300 text-red-400 bg-red-50 shrink-0">{t.demoBadge}</span>}
                                                 </div>
                                                 <div className="px-4 md:px-6 pb-3"><ClinicTags clinic={clinic} drugList={DRUGS} /></div>
