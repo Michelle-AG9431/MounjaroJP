@@ -1197,7 +1197,14 @@
                 const region = String(r.region || '').trim();
                 if (!c || fee === undefined || !region) return;
                 c.shipping_rules = c.shipping_rules || {};
-                c.shipping_rules[region] = fee;
+                // months（選填）= 從幾個月起適用這個運費；沒填 = 1 個月起
+                const minM = toNum(r.months);
+                const cur = c.shipping_rules[region];
+                if (minM === undefined && cur === undefined) { c.shipping_rules[region] = fee; return; }
+                const list = Array.isArray(cur) ? cur : (cur === undefined ? [] : [{ min: 1, fee: cur }]);
+                list.push({ min: minM === undefined ? 1 : minM, fee });
+                list.sort((a, b) => a.min - b.min);
+                c.shipping_rules[region] = list;
             });
 
             return order.map(id => byId[id]).map(c => {
@@ -1244,7 +1251,7 @@
         ];
         const PRICE_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'months', 'price', 'type', 'combo'];
         const TIER_COLUMNS = ['clinic_id', 'drug', 'channel', 'dosage', 'tier', 'unit_price'];
-        const SHIPPING_COLUMNS = ['clinic_id', 'region', 'fee'];
+        const SHIPPING_COLUMNS = ['clinic_id', 'region', 'months', 'fee'];
 
         function clinicsToSheetTables(list) {
             const v = (x) => (x === undefined || x === null ? '' : x);
@@ -1292,7 +1299,10 @@
                         }));
                     });
                 });
-                Object.entries(c.shipping_rules || {}).forEach(([region, fee]) => shipping.push({ clinic_id: c.id, region, fee }));
+                Object.entries(c.shipping_rules || {}).forEach(([region, fee]) => {
+                    if (Array.isArray(fee)) fee.forEach(x => shipping.push({ clinic_id: c.id, region, months: x.min, fee: x.fee }));
+                    else shipping.push({ clinic_id: c.id, region, months: '', fee });
+                });
             });
             return { clinics, prices, tiers, shipping };
         }
@@ -1728,6 +1738,16 @@
         const MapLink = ({ clinic, size = 14, region = 'all', lang = 'zh' }) => {
             const [open, setOpen] = React.useState(false);
             const boxRef = React.useRef(null);
+            const menuRef = React.useRef(null);
+            const [shift, setShift] = React.useState(0);
+            // 選單超出螢幕右邊時往左移
+            React.useLayoutEffect(() => {
+                if (!open || !menuRef.current) { setShift(0); return; }
+                const r = menuRef.current.getBoundingClientRect();
+                const over = r.right - shift - (window.innerWidth - 8);
+                const next = over > 0 ? -Math.min(over, r.left - shift - 8) : 0;
+                if (next !== shift) setShift(next);
+            }, [open]);
             React.useEffect(() => {
                 if (!open) return;
                 const close = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
@@ -1769,15 +1789,15 @@
                         <span className="text-[10px] font-sans font-bold ml-0.5 leading-none">{list.length}</span>
                     </button>
                     {open && (
-                        <div className="absolute left-0 top-full mt-1.5 z-40 bg-white border border-stone-200 rounded-md shadow-lg py-1 min-w-[150px] max-w-[240px] max-h-[50vh] overflow-y-auto font-sans text-left">
+                        <div ref={menuRef} style={{ transform: `translateX(${shift}px)` }} className="absolute left-0 top-full mt-1.5 z-40 bg-white border border-stone-200 rounded-md shadow-lg py-1 min-w-[150px] w-max max-w-[min(300px,80vw)] max-h-[50vh] overflow-y-auto font-sans text-left">
                             {groups.map(g => (
                                 <div key={g.k || 'none'}>
                                     {showHeads && <div className="px-3 pt-1.5 pb-0.5 text-[10px] font-bold text-stone-400">{regionName(g.k)}</div>}
                                     {g.items.map((e, i) => (
                                         <a key={i} href={urlOf(e)} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}
-                                           className="flex items-center gap-1.5 px-3 py-1.5 text-xs text-stone-700 hover:bg-gold-50 hover:text-red-500 whitespace-nowrap">
-                                            <Icons.MapPin size={12} className="text-gold-500 shrink-0" />
-                                            <span className="truncate">{e.label || clinic.name[lang]}</span>
+                                           className="flex items-start gap-1.5 px-3 py-1.5 text-xs leading-snug text-stone-700 hover:bg-gold-50 hover:text-red-500">
+                                            <Icons.MapPin size={12} className="text-gold-500 shrink-0 mt-px" />
+                                            <span>{e.label || clinic.name[lang]}</span>
                                         </a>
                                     ))}
                                 </div>
@@ -2020,16 +2040,23 @@
                 if (delivery === 'pickup' && isOfflineFor(clinic)) return 0;
                 if (clinic.freeShippingMinMonths && months >= clinic.freeShippingMinMonths) return 0;
 
+                // shipping 分頁：同一地區可依「從幾個月起」設不同運費，取不超過購買月數的最大門檻
+                const ruleFee = (key) => {
+                    const r = clinic.shipping_rules && clinic.shipping_rules[key];
+                    if (r === undefined || r === null) return undefined;
+                    if (!Array.isArray(r)) return r;
+                    let hit;
+                    r.forEach(x => { if ((months || 1) >= x.min) hit = x.fee; });
+                    return hit;
+                };
                 let shippingCost = 0;
                 if (userRegion === 'all' || userRegion === 'online') {
-                    shippingCost = (clinic.shipping_rules && clinic.shipping_rules.default) ? clinic.shipping_rules.default : clinic.fees.shippingNum;
+                    const d = ruleFee('default');
+                    shippingCost = d !== undefined ? d : clinic.fees.shippingNum;
                 } else {
                     if (delivery !== 'ship' && hasLocation(clinic, userRegion)) return 0;
-                    if (clinic.shipping_rules) {
-                        shippingCost = clinic.shipping_rules[userRegion] || clinic.shipping_rules.default || clinic.fees.shippingNum;
-                    } else {
-                        shippingCost = clinic.fees.shippingNum;
-                    }
+                    const r = ruleFee(userRegion), d = ruleFee('default');
+                    shippingCost = r !== undefined ? r : (d !== undefined ? d : clinic.fees.shippingNum);
                 }
 
                 // 例：池川内科 3 個月以上運費 +500（由資料欄位 shippingSurcharge 控制）
