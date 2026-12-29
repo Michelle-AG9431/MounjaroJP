@@ -2655,7 +2655,7 @@
 
             // 診所標籤（運費、限購、接單狀態、處方籤、自訂標籤）
             const ClinicTags = ({ clinic, drugList }) => (
-                <div className="flex flex-wrap items-center gap-1.5 md:gap-1 min-w-0 md:[&>span]:py-0.5 md:[&>span]:px-1.5 md:[&>span]:tracking-normal md:[&>span]:rounded-sm">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0 md:[&>span]:py-0.5 md:[&>span]:px-2 md:[&>span]:tracking-normal md:[&>span]:rounded-sm md:[&>span]:text-[12.5px] md:gap-1.5">
                     {renderShippingBadge(clinic)}
                     {drugList.filter(d => getStatus(clinic, d)).map(d => <StatusChip key={`st-${d}`} clinic={clinic} drug={d} prefix={drugList.length > 1} />)}
                     {drugList.filter(d => clinic.products && clinic.products[d] && getMaxMonths(clinic, d)).map(d => (
@@ -2671,7 +2671,7 @@
                             <Icons.FileText size={10}/> {clinic.prescriptionRequired ? `${t.rxRequired}${clinic.prescriptionFee > 0 ? ` +¥${clinic.prescriptionFee.toLocaleString()}` : ''}` : (clinic.prescriptionFee > 0 ? `${t.rxPlus}¥${clinic.prescriptionFee.toLocaleString()}` : t.rxFree)}
                         </span>
                     )}
-                    {clinic.tags.map((tagObj, i) => <span key={i} className="text-[10px] tracking-widest bg-stone-50 text-stone-400 px-2 py-1 font-sans shrink-0">{tagObj[lang]}</span>)}
+                    {clinic.tags.map((tagObj, i) => <span key={i} className="text-[10px] tracking-widest bg-stone-100 border border-stone-200 text-stone-600 px-2 py-1 font-sans shrink-0">{tagObj[lang]}</span>)}
                 </div>
             );
 
