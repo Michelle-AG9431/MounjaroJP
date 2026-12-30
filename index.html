@@ -202,7 +202,17 @@
                 prices: '158131349',
                 tiers: '1286827823',
                 shipping: '981088492',
+                reviews: '273384701',   // 表單回覆分頁的 gid（購買心得）；留空 = 不顯示心得
             },
+        };
+
+        // 回報／心得用的 Google 表單；url 留空 = 不顯示回報按鈕
+        const FEEDBACK_FORM = {
+            url: 'https://docs.google.com/forms/d/e/1FAIpQLSdJmg6KVGZdoVzTQmLN63AymLqeWa6HJo7AMvhcJhEiKGzgAw/viewform',
+            clinicEntry: 'entry.905913282',   // 「診所名稱」題目的 entry 編號
+            typeEntry: 'entry.474450921',     // 「回報類型」題目的 entry 編號
+            typeError: '',      // 回報錯誤時不預選類型，讓填的人自己選（價格／診所資訊）
+            typeReview: '購買心得',
         };
 
         // 範例診所（DEMO）：用來展示 Zepbound 與雙藥比價的效果。上線前請改成 false 或刪除範例資料。
@@ -1236,6 +1246,49 @@
             return buildClinicsFromSheets({ clinics, prices, tiers, shipping });
         }
 
+        // ---------- 購買心得（Google 表單回覆分頁） ----------
+        // 只顯示「公開」欄打勾（TRUE / 是 / V）且類型是心得的回覆
+        function parseReviews(rows) {
+            if (!rows || !rows.length) return [];
+            const keys = Object.keys(rows[0] || {});
+            const col = (...words) => keys.find(k => words.some(w => k.includes(w)));
+            const kType = col('類型', 'type');
+            // 第一個有「診所」的欄 = 診所名稱（下拉）；第二個 = 選「其他」時自己填的診所名稱
+            const clinicKeys = keys.filter(k => k.includes('診所') || k.includes('clinic'));
+            const kClinic = clinicKeys[0];
+            const kOther = clinicKeys[1];
+            const kWhen = col('購買時間', '時間點', 'when');
+            const kWhat = col('購買內容', '劑量', 'purchase');
+            const kRating = col('評分', '星', 'rating');
+            const kName = col('暱稱', '名字', 'nickname', 'name');
+            const kOk = col('公開', 'approved', 'publish');
+            const kTime = col('時間戳記', 'timestamp');
+            const kBody = keys.find(k => k !== kWhat && k !== kWhen && k !== kType && (k.includes('內容') || k.includes('心得') || k.includes('content') || k.includes('review')));
+            const yes = v => /^(true|是|v|✓|✔|y|yes|1|公開|ok|o)$/i.test(String(v == null ? '' : v).trim());
+            return rows.map((r, i) => ({
+                i,
+                type: kType ? String(r[kType] || '').trim() : '',
+                // 下拉選「其他」時，改用「其他診所名稱」那題的答案
+                clinic: (() => { const v = kClinic ? String(r[kClinic] || '').trim() : ''; return (/^其他/.test(v) || !v) && kOther ? String(r[kOther] || '').trim() : v; })(),
+                when: kWhen ? String(r[kWhen] || '').trim() : '',
+                what: kWhat ? String(r[kWhat] || '').trim() : '',
+                rating: kRating ? (parseFloat(String(r[kRating] || '').replace(/[^0-9.]/g, '')) || 0) : 0,
+                name: kName ? String(r[kName] || '').trim() : '',
+                body: kBody ? String(r[kBody] || '').trim() : '',
+                time: kTime ? String(r[kTime] || '').trim() : '',
+                ok: kOk ? yes(r[kOk]) : false,
+            })).filter(x => x.ok && x.body && x.clinic && (!x.type || /心得|review|感想/i.test(x.type)));
+        }
+        async function loadReviews(cfg) {
+            const gid = cfg && cfg.gids && cfg.gids.reviews;
+            if (!cfg || !cfg.enabled || !cfg.publishedId || isBlank(gid) || typeof Papa === 'undefined') return [];
+            const pubId = String(cfg.publishedId).trim().replace(/^.*\/d\/e\//, '').replace(/\/.*$/, '');
+            const res = await fetch(`https://docs.google.com/spreadsheets/d/e/${pubId}/pub?gid=${gid}&single=true&output=csv&_=${Date.now()}`);
+            if (!res.ok) throw new Error(`Sheet "reviews" HTTP ${res.status}`);
+            const text = await res.text();
+            return parseReviews(Papa.parse(text, { header: true, skipEmptyLines: true, transformHeader: h => h.trim().toLowerCase() }).data);
+        }
+
         // ---------- clinics → Google Sheets 表格（匯出用） ----------
         const CLINIC_COLUMNS = [
             'active', 'id', 'name_zh', 'name_en', 'link', 'map', 'locations', 'offline_only',
@@ -1327,18 +1380,19 @@
 
         const root = (typeof window !== 'undefined') ? window : globalThis;
         root.ClinicData = {
-            SHEET_CONFIG, SHOW_DEMO, DEFAULT_CLINICS, DRUGS,
-            normalizeClinic, buildClinicsFromSheets, loadFromSheets,
+            SHEET_CONFIG, FEEDBACK_FORM, SHOW_DEMO, DEFAULT_CLINICS, DRUGS,
+            normalizeClinic, buildClinicsFromSheets, loadFromSheets, parseReviews, loadReviews,
             clinicsToSheetTables, exportSheetsCSV, comboToString
         };
     })();
     </script>
 
     <script type="text/babel">
-        const { SHEET_CONFIG, SHOW_DEMO, DEFAULT_CLINICS, DRUGS, normalizeClinic, loadFromSheets, exportSheetsCSV, comboToString } = window.ClinicData;
+        const { SHEET_CONFIG, FEEDBACK_FORM, SHOW_DEMO, DEFAULT_CLINICS, DRUGS, normalizeClinic, loadFromSheets, loadReviews, exportSheetsCSV, comboToString } = window.ClinicData;
 
         // Icons
         const Icons = {
+            MessageCircle: ({size=14, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 20.5l1.5-4.6A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg>,
             MapPin: ({size=14, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>,
             ExternalLink: ({size=14, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter" className={className}><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>,
             Info: ({size=14, className=""}) => <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" strokeLinejoin="miter" className={className}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>,
@@ -1428,6 +1482,7 @@
                 bulkFeeTag: (fee, n) => `超過${n}個月+¥${fee.toLocaleString()}`,
                 mixFeeTag: (fee, n) => n ? `混搭劑量(未滿${n}個月)+¥${fee.toLocaleString()}` : `混搭劑量+¥${fee.toLocaleString()}`,
                 emptyCart: '請在上方輸入各劑量要購買的月數，這裡會列出各診所的價格排行',
+                browseNone: '沒有符合目前篩選條件的診所，請調整上方的篩選。', minMonthlyLabel: '單月最低', browseTitle: '尚未比價排名　', browseHint: '以下依診所名稱 A–Z 排列，請在上方輸入欲購買的劑量，就會依總價排序。',
                 cartUnit: '單位：個月',
                 free: '免費',
                 freeShip: '免運',
@@ -1465,6 +1520,8 @@
                 regFeeLabel: '初診費',
                 freeReg: '免掛號費',
                 footerNote: '價格僅供參考。',
+                fbReviews: '購買心得', fbWrite: '寫心得', fbReport: '回報錯誤', fbAnon: '匿名',
+                fbNote: '心得為使用者分享，僅供參考，不代表本站立場。', fbFooter: '回報錯誤／分享購買心得',
                 rateDateLabel: '匯率基準日',
                 sortNote: '價格由低至高',
                 sortNoteCompare: '依兩藥較低價格排序',
@@ -1561,6 +1618,7 @@
                 bulkFeeTag: (fee, n) => `Over ${n} mo. +¥${fee.toLocaleString()}`,
                 mixFeeTag: (fee, n) => n ? `Mixed doses (<${n} mo. each) +¥${fee.toLocaleString()}` : `Mixed doses +¥${fee.toLocaleString()}`,
                 emptyCart: 'Enter how many months of each dose you want above to see clinic prices',
+                browseNone: 'No clinics match the current filters.', minMonthlyLabel: 'from / mo', browseTitle: 'Not ranked yet. ', browseHint: 'Clinics are listed A–Z. Enter the doses you want to buy above to rank them by total price.',
                 cartUnit: 'unit: months',
                 free: 'Free',
                 freeShip: 'Free',
@@ -1598,6 +1656,8 @@
                 regFeeLabel: 'Reg.',
                 freeReg: 'Free Reg.',
                 footerNote: 'Prices are for reference only.',
+                fbReviews: 'Reviews', fbWrite: 'Write a review', fbReport: 'Report an error', fbAnon: 'Anonymous',
+                fbNote: 'Reviews are shared by users and are for reference only.', fbFooter: 'Report an error / Share a review',
                 rateDateLabel: 'Exchange Rate Date',
                 sortNote: 'low to high',
                 sortNoteCompare: 'sorted by the cheaper product',
@@ -1808,6 +1868,68 @@
             );
         };
 
+        // ---------- 回報錯誤／購買心得 ----------
+        const feedbackUrl = (clinic, kind) => {
+            const f = FEEDBACK_FORM || {};
+            if (!f.url) return '';
+            const qs = [];
+            if (clinic && f.clinicEntry) qs.push(`${f.clinicEntry}=${encodeURIComponent(clinic.name.zh || clinic.id)}`);
+            const type = kind === 'review' ? f.typeReview : kind === 'error' ? f.typeError : '';
+            if (type && f.typeEntry) qs.push(`${f.typeEntry}=${encodeURIComponent(type)}`);
+            if (!qs.length) return f.url;
+            return f.url + (f.url.includes('?') ? '&' : '?') + 'usp=pp_url&' + qs.join('&');
+        };
+        const Stars = ({ v, size = 11 }) => (
+            <span className="inline-flex items-center gap-px text-gold-500" aria-label={`${v} / 5`}>
+                {[1, 2, 3, 4, 5].map(n => <span key={n} style={{ fontSize: size, lineHeight: 1 }} className={n <= Math.round(v) ? '' : 'text-stone-300'}>★</span>)}
+            </span>
+        );
+        const ClinicFeedback = ({ clinic, reviews = [], L }) => {
+            const [open, setOpen] = React.useState(false);
+            const hasForm = !!(FEEDBACK_FORM && FEEDBACK_FORM.url);
+            if (!hasForm && !reviews.length) return null;
+            const rated = reviews.filter(r => r.rating > 0);
+            const avg = rated.length ? rated.reduce((a, r) => a + r.rating, 0) / rated.length : 0;
+            const list = reviews.slice().reverse(); // 新的在前
+            return (
+                <div className="font-sans min-w-0" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] md:text-xs">
+                        {reviews.length > 0 && (
+                            <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
+                                className="inline-flex items-center gap-1.5 font-bold text-gold-700 hover:text-red-500 transition-colors">
+                                <Icons.MessageCircle size={13} />
+                                <span>{L.reviews} ({reviews.length})</span>
+                                {avg > 0 && <span className="inline-flex items-center gap-1 font-normal text-stone-500"><Stars v={avg} /> {avg.toFixed(1)}</span>}
+                                <Icons.ChevronDown size={12} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+                            </button>
+                        )}
+                        {hasForm && (
+                            <span className="inline-flex items-center gap-3 ml-auto text-stone-500">
+                                <a href={feedbackUrl(clinic, 'review')} target="_blank" rel="noopener noreferrer" className="hover:text-red-500 underline-offset-2 hover:underline">{L.writeReview}</a>
+                                <a href={feedbackUrl(clinic, 'error')} target="_blank" rel="noopener noreferrer" className="hover:text-red-500 underline-offset-2 hover:underline">{L.reportError}</a>
+                            </span>
+                        )}
+                    </div>
+                    {open && reviews.length > 0 && (
+                        <div className="mt-2 space-y-2 max-h-[360px] overflow-y-auto pr-1">
+                            {list.map(r => (
+                                <div key={r.i} className="bg-stone-50 border border-stone-100 rounded-md px-3 py-2">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500">
+                                        {r.rating > 0 && <Stars v={r.rating} />}
+                                        <span className="font-bold text-stone-700">{r.name || L.anonymous}</span>
+                                        {r.when && <span>· {r.when}</span>}
+                                        {r.what && <span>· {r.what}</span>}
+                                    </div>
+                                    <p className="mt-1 text-xs md:text-[13px] text-stone-700 leading-relaxed whitespace-pre-line break-words">{r.body}</p>
+                                </div>
+                            ))}
+                            <p className="text-[10px] text-stone-400">{L.reviewNote}</p>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
         const TirzepatideBoutique = () => {
             const [lang, setLang] = React.useState('zh');
             // 只保留自由組合計算機（標準比價的程式仍保留在下方，但不會顯示）
@@ -1884,6 +2006,21 @@
                 };
                 fetchRates();
             }, []);
+
+            // 購買心得：另外讀，讀不到也不影響比價
+            const [reviewRows, setReviewRows] = React.useState([]);
+            React.useEffect(() => {
+                loadReviews(SHEET_CONFIG).then(setReviewRows).catch(err => console.warn('Reviews load failed:', err));
+            }, []);
+            const reviewsByClinic = React.useMemo(() => {
+                const norm = v => String(v || '').toLowerCase().replace(/[\s　・·()（）]/g, '');
+                const idx = {};
+                clinics.forEach(c => [c.id, c.name && c.name.zh, c.name && c.name.en].forEach(k => { if (k) idx[norm(k)] = c.id; }));
+                const out = {};
+                reviewRows.forEach(r => { const id = idx[norm(r.clinic)]; if (id) (out[id] = out[id] || []).push(r); });
+                return out;
+            }, [reviewRows, clinics]);
+            const fbLabels = { reviews: t.fbReviews, writeReview: t.fbWrite, reportError: t.fbReport, anonymous: t.fbAnon, reviewNote: t.fbNote };
 
             // Google Sheets 同步：先顯示內建資料，讀到 Sheets 後再替換
             React.useEffect(() => {
@@ -2331,6 +2468,38 @@
                 return true;
             });
             const filteredClinics = baseFilteredClinics.filter(c => drugs.some(d => c.products && c.products[d]));
+            // 還沒輸入劑量時顯示的「最低單月價格」：最低劑量（通常 2.5mg）各方案換算成每月，取最低
+            // 不算初回限定價（只能買一次）；初診身分不算複診限定價；線下價只在可到院時才算
+            const DOSE_ORDER = ['2.5mg', '5mg', '7.5mg', '10mg', '12.5mg', '15mg'];
+            const minMonthly = (clinic, drug) => {
+                const p = clinic.products && clinic.products[drug];
+                if (!p) return null;
+                const useOffline = clinic.offlineOnly || isOfflineFor(clinic);
+                for (const dose of DOSE_ORDER) {
+                    let best = Infinity;
+                    const plans = [].concat((p.prices && p.prices[dose]) || [], useOffline ? ((p.offlinePrices && p.offlinePrices[dose]) || []) : []);
+                    plans.forEach(pl => {
+                        if (!pl || !(pl.months > 0) || !(pl.price > 0)) return;
+                        if (pl.type === 'initial') return;
+                        if (pl.type === 'return' && userType !== 'returning') return;
+                        best = Math.min(best, pl.price / pl.months);
+                    });
+                    [p.tieredPrices, useOffline ? p.offlineTieredPrices : null].forEach(tp => {
+                        const tier = tp && tp[dose];
+                        if (tier) Object.values(tier).forEach(v => { const n = Number(v); if (n > 0) best = Math.min(best, n); });
+                    });
+                    if (best < Infinity) return { dose, yen: Math.round(best) };
+                }
+                return null;
+            };
+
+            // 依名稱排序：英文字母開頭的 A–Z 在前，中文／日文名稱在後
+            const byClinicName = (a, b) => {
+                const na = String(a.name[lang] || a.id).trim(), nb = String(b.name[lang] || b.id).trim();
+                const la = /^[A-Za-z0-9]/.test(na), lb = /^[A-Za-z0-9]/.test(nb);
+                if (la !== lb) return la ? -1 : 1;
+                return na.localeCompare(nb, la ? 'en' : 'zh-Hant-TW', { sensitivity: 'base', numeric: true });
+            };
 
             // ---------- 標準模式：單一藥品 ----------
             const singleRows = !isCompare ? filteredClinics
@@ -3089,10 +3258,58 @@
                             </div>
 
                             {totalSelectedMonths === 0 && (
-                                <div className="text-center py-10 px-4 text-sm text-stone-600 font-sans bg-white/60 rounded-xl border border-dashed border-stone-300 flex flex-col items-center gap-2">
-                                    <Icons.Calc size={20} className="text-stone-400" />
-                                    <span>{t.emptyCart}</span>
-                                </div>
+                                <>
+                                    {/* 還沒輸入劑量：先依名稱 A–Z 列出符合篩選的診所 */}
+                                    <div className="mb-4 px-3 py-2.5 text-xs md:text-sm text-stone-600 font-sans bg-white/70 rounded-lg border border-dashed border-stone-300 flex items-start md:items-center justify-center gap-2 text-left md:text-center">
+                                        <Icons.Calc size={16} className="text-gold-600 shrink-0 mt-0.5 md:mt-0" />
+                                        <span><b className="text-stone-800">{t.browseTitle}</b>{t.browseHint}</span>
+                                    </div>
+                                    <div className="grid gap-3 md:gap-4 md:grid-cols-2 min-w-0">
+                                        {filteredClinics.slice().sort(byClinicName).map(clinic => (
+                                            <div key={clinic.id} className="bg-white border border-stone-100 rounded-lg p-3 md:p-4 shadow-sm min-w-0 flex flex-col">
+                                                <div className="pl-1 min-w-0 flex flex-col flex-1">
+                                                    <div className="flex items-start justify-between gap-3 min-w-0">
+                                                    <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                                        <span className="bg-stone-100 text-stone-500 text-[10px] font-bold px-2 py-0.5 rounded font-sans">{getLocationName(clinic)}</span>
+                                                        {clinic.demo && <span className="text-[10px] font-bold font-sans px-2 py-0.5 rounded border border-dashed border-red-300 text-red-400 bg-red-50">{t.demoBadge}</span>}
+                                                    </div>
+                                                    <div className="flex items-center gap-2.5 min-w-0">
+                                                        <a href={clinic.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 group/link min-w-0 outline-none">
+                                                            <h3 className="font-serif text-base md:text-xl text-stone-900 group-hover/link:text-gold-600 transition-colors truncate">{clinic.name[lang]}</h3>
+                                                            <Icons.ExternalLink className="text-stone-300 shrink-0" size={13}/>
+                                                        </a>
+                                                        <MapLink clinic={clinic} size={15} region={region} lang={lang} />
+                                                    </div>
+                                                    </div>
+                                                    <div className="text-right shrink-0 font-sans space-y-1">
+                                                        {(isCompare ? DRUGS : [primaryDrug]).map(d => {
+                                                            const m = minMonthly(clinic, d);
+                                                            if (!m) return isCompare ? <div key={d} className="text-[10px] text-stone-400">{DRUG_META[d][lang]} {t.notCarried}</div> : null;
+                                                            return (
+                                                                <div key={d} className="leading-tight">
+                                                                    <div className="text-[10px] text-stone-400 whitespace-nowrap">{isCompare ? `${DRUG_META[d][lang]} ` : ''}{m.dose} {t.minMonthlyLabel}</div>
+                                                                    <div className="text-lg md:text-2xl font-light tracking-tight text-stone-800 whitespace-nowrap">¥{m.yen.toLocaleString()}<span className="text-sm md:text-base text-stone-400">~</span></div>
+                                                                    <div className="text-[10px] text-stone-400 whitespace-nowrap">{formatLocal(m.yen)}~</div>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    </div>
+                                                    <div className="mt-2"><ClinicTags clinic={clinic} drugList={isCompare ? DRUGS : [primaryDrug]} /></div>
+                                                    {(FEEDBACK_FORM.url || (reviewsByClinic[clinic.id] || []).length > 0) && (
+                                                        <div className="mt-auto pt-3"><div className="pt-2.5 border-t border-stone-100">
+                                                            <ClinicFeedback clinic={clinic} reviews={reviewsByClinic[clinic.id] || []} L={fbLabels} />
+                                                        </div></div>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        ))}
+                                        {filteredClinics.length === 0 && (
+                                            <div className="text-center py-12 text-stone-400 font-serif italic bg-white rounded-xl border border-dashed border-stone-200">{t.browseNone}</div>
+                                        )}
+                                    </div>
+                                </>
                             )}
 
                             {totalSelectedMonths > 0 && (
@@ -3196,6 +3413,11 @@
                                                     <ClinicTags clinic={res.clinic} drugList={[primaryDrug]} />
                                                     <FeeList res={res} />
                                                 </div>
+                                                {(FEEDBACK_FORM.url || (reviewsByClinic[res.clinic.id] || []).length > 0) && (
+                                                    <div className={`${open ? 'block' : 'hidden'} md:block mt-3 pt-2.5 border-t border-stone-100 md:pl-2`}>
+                                                        <ClinicFeedback clinic={res.clinic} reviews={reviewsByClinic[res.clinic.id] || []} L={fbLabels} />
+                                                    </div>
+                                                )}
                                             </div>
                                         );
                                     })}
@@ -3226,6 +3448,9 @@
                                                     {clinic.demo && <span className="text-[10px] font-bold font-sans px-2 py-0.5 rounded border border-dashed border-red-300 text-red-400 bg-red-50 shrink-0">{t.demoBadge}</span>}
                                                 </div>
                                                 <div className="px-4 md:px-6 pb-3"><ClinicTags clinic={clinic} drugList={DRUGS} /></div>
+                                                {(FEEDBACK_FORM.url || (reviewsByClinic[clinic.id] || []).length > 0) && (
+                                                    <div className="px-4 md:px-6 pb-3"><ClinicFeedback clinic={clinic} reviews={reviewsByClinic[clinic.id] || []} L={fbLabels} /></div>
+                                                )}
                                                 <div className="grid grid-cols-2 gap-px bg-stone-200 border-t border-stone-200 rounded-b-lg overflow-hidden">
                                                     {DRUGS.map(d => {
                                                         const res = row.byDrug[d];
@@ -3403,6 +3628,13 @@
                         <a href="https://web.customs.gov.tw/taipei/singlehtml/3392?cntId=cus2_3392_3392_1347" target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 text-[11px] text-gold-700 bg-gold-50 border border-gold-200 px-4 py-2 rounded-full hover:bg-gold-100 transition-colors font-sans font-bold shadow-sm max-w-full mb-4">
                             <Icons.Info size={12} className="shrink-0"/> <span className="truncate">{t.customsLink}</span> <Icons.ExternalLink size={10} className="shrink-0"/>
                         </a>
+                        {FEEDBACK_FORM.url && (
+                            <div className="mb-4">
+                                <a href={feedbackUrl(null, '')} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-xs font-sans font-bold text-stone-600 border border-stone-300 rounded-full px-4 py-1.5 hover:text-red-500 hover:border-red-300 bg-white transition-colors">
+                                    <Icons.MessageCircle size={13} /> {t.fbFooter}
+                                </a>
+                            </div>
+                        )}
                         <p className="font-serif italic text-sm mb-2">{t.footerNote} {rateDate && `(${t.rateDateLabel}: ${rateDate})`}</p>
                         <p className="font-sans text-[10px]">
                             {dataSource.type === 'sheet' ? t.dataSheet : t.dataLocal}
