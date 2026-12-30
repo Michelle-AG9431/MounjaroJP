@@ -1482,7 +1482,8 @@
                 bulkFeeTag: (fee, n) => `超過${n}個月+¥${fee.toLocaleString()}`,
                 mixFeeTag: (fee, n) => n ? `混搭劑量(未滿${n}個月)+¥${fee.toLocaleString()}` : `混搭劑量+¥${fee.toLocaleString()}`,
                 emptyCart: '請在上方輸入各劑量要購買的月數，這裡會列出各診所的價格排行',
-                browseNone: '沒有符合目前篩選條件的診所，請調整上方的篩選。', minMonthlyLabel: '單月最低', browseTitle: '尚未比價排名　', browseHint: '以下依診所名稱 A–Z 排列，請在上方輸入欲購買的劑量，就會依總價排序。',
+                browseNone: '沒有符合目前篩選條件的診所，請調整上方的篩選。', minMonthlyLabel: '單月最低', browseTitle: '尚未比價排名　', browseHintName: '目前依診所名稱 A–Z 排列。', browseHint: '「單月最低」只含藥費，在上方輸入欲購買的劑量，就會算出含運費、掛號費的總價。',
+                sortLabel: '排序', sortPrice: '價格低到高', sortRating: '評價高到低', sortName: '名稱 A–Z', sortNoRating: '目前還沒有評價', sortNoteRating: '・依評價排序，左上角數字為價格名次',
                 cartUnit: '單位：個月',
                 free: '免費',
                 freeShip: '免運',
@@ -1618,7 +1619,8 @@
                 bulkFeeTag: (fee, n) => `Over ${n} mo. +¥${fee.toLocaleString()}`,
                 mixFeeTag: (fee, n) => n ? `Mixed doses (<${n} mo. each) +¥${fee.toLocaleString()}` : `Mixed doses +¥${fee.toLocaleString()}`,
                 emptyCart: 'Enter how many months of each dose you want above to see clinic prices',
-                browseNone: 'No clinics match the current filters.', minMonthlyLabel: 'from / mo', browseTitle: 'Not ranked yet. ', browseHint: 'Clinics are listed A–Z. Enter the doses you want to buy above to rank them by total price.',
+                browseNone: 'No clinics match the current filters.', minMonthlyLabel: 'from / mo', browseTitle: 'Not ranked yet. ', browseHintName: 'Listed A–Z. ', browseHint: 'The "from" price is medication only. Enter doses above to see totals with all fees.',
+                sortLabel: 'Sort', sortPrice: 'Price', sortRating: 'Rating', sortName: 'Name A–Z', sortNoRating: 'No ratings yet', sortNoteRating: ' · sorted by rating; badge = price rank',
                 cartUnit: 'unit: months',
                 free: 'Free',
                 freeShip: 'Free',
@@ -1944,6 +1946,7 @@
             // 取藥方式：'auto' = 在地診所到院、其他寄送；'pickup' = 只看能到院取藥的診所；'ship' = 一律寄送
             const [delivery, setDelivery] = React.useState('auto');
             const [allowSplit, setAllowSplit] = React.useState(true);
+            const [sortMode, setSortMode] = React.useState('name'); // name（預設：沒輸入劑量時 A–Z、有劑量時照價格）| price | rating
             const [showTW, setShowTW] = React.useState(() => { try { return new URLSearchParams(window.location.search).get('tw') === '1'; } catch (e) { return false; } });
             const [cart, setCart] = React.useState(EMPTY_CART);
             const [exchangeRates, setExchangeRates] = React.useState(FALLBACK_RATES);
@@ -2500,6 +2503,19 @@
                 if (la !== lb) return la ? -1 : 1;
                 return na.localeCompare(nb, la ? 'en' : 'zh-Hant-TW', { sensitivity: 'base', numeric: true });
             };
+            // 評價：公開心得的平均星數
+            const ratingOf = (clinicId) => {
+                const rs = (reviewsByClinic[clinicId] || []).filter(r => r.rating > 0);
+                return { avg: rs.length ? rs.reduce((a, r) => a + r.rating, 0) / rs.length : 0, n: rs.length };
+            };
+            const byRating = (ca, cb) => {
+                const a = ratingOf(ca.id), b = ratingOf(cb.id);
+                if (!a.n !== !b.n) return a.n ? -1 : 1;          // 有評價的在前
+                return (b.avg - a.avg) || (b.n - a.n);
+            };
+            // 排序後保持原本順序（同分時照價格）
+            const stableBy = (list, cmp) => list.map((x, i) => [x, i]).sort((p, q) => cmp(p[0], q[0]) || (p[1] - q[1])).map(p => p[0]);
+            const browseMin = (c) => { const ms = (isCompare ? DRUGS : [primaryDrug]).map(d => minMonthly(c, d)).filter(Boolean).map(m => m.yen); return ms.length ? Math.min(...ms) : Infinity; };
 
             // ---------- 標準模式：單一藥品 ----------
             const singleRows = !isCompare ? filteredClinics
@@ -3257,15 +3273,32 @@
                                 )}
                             </div>
 
+                            {/* 排序方式 */}
+                            <div className="flex flex-wrap items-center gap-1.5 mb-3 font-sans text-xs" role="radiogroup" aria-label={t.sortLabel}>
+                                <span className="text-stone-500 mr-1">{t.sortLabel}</span>
+                                {[['price', t.sortPrice], ['rating', t.sortRating]].map(([k, label]) => {
+                                    const on = sortMode === k || (k === 'price' && sortMode === 'name' && totalSelectedMonths > 0);
+                                    return (
+                                        <button key={k} type="button" role="radio" aria-checked={on} onClick={() => setSortMode(m => (m === k ? 'name' : k))}
+                                            className={`px-3 py-1 rounded-full border transition-colors ${on ? 'bg-stone-800 border-stone-800 text-white' : 'bg-white border-stone-300 text-stone-600 hover:border-gold-400 hover:text-gold-700'}`}>
+                                            {label}
+                                        </button>
+                                    );
+                                })}
+                                {sortMode === 'rating' && reviewRows.length === 0 && <span className="text-[11px] text-stone-400 ml-1">{t.sortNoRating}</span>}
+                            </div>
+
                             {totalSelectedMonths === 0 && (
                                 <>
-                                    {/* 還沒輸入劑量：先依名稱 A–Z 列出符合篩選的診所 */}
+                                    {/* 還沒輸入劑量：先列出符合篩選的診所 */}
                                     <div className="mb-4 px-3 py-2.5 text-xs md:text-sm text-stone-600 font-sans bg-white/70 rounded-lg border border-dashed border-stone-300 flex items-start md:items-center justify-center gap-2 text-left md:text-center">
                                         <Icons.Calc size={16} className="text-gold-600 shrink-0 mt-0.5 md:mt-0" />
-                                        <span><b className="text-stone-800">{t.browseTitle}</b>{t.browseHint}</span>
+                                        <span><b className="text-stone-800">{t.browseTitle}</b>{sortMode === 'name' ? t.browseHintName : ''}{t.browseHint}</span>
                                     </div>
                                     <div className="grid gap-3 md:gap-4 md:grid-cols-2 min-w-0">
-                                        {filteredClinics.slice().sort(byClinicName).map(clinic => (
+                                        {(sortMode === 'name' ? filteredClinics.slice().sort(byClinicName)
+                                            : sortMode === 'rating' ? stableBy(filteredClinics.slice().sort(byClinicName), byRating)
+                                            : stableBy(filteredClinics.slice().sort(byClinicName), (a, b) => browseMin(a) - browseMin(b))).map(clinic => (
                                             <div key={clinic.id} className="bg-white border border-stone-100 rounded-lg p-3 md:p-4 shadow-sm min-w-0 flex flex-col">
                                                 <div className="pl-1 min-w-0 flex flex-col flex-1">
                                                     <div className="flex items-start justify-between gap-3 min-w-0">
@@ -3315,14 +3348,15 @@
                             {totalSelectedMonths > 0 && (
                                 <p className="flex items-start md:items-center justify-center gap-1 text-[10px] md:text-[11px] text-stone-400 font-sans text-center mb-4 px-2 leading-snug">
                                     <Icons.Info size={11} className="shrink-0 mt-px md:mt-0" />
-                                    <span>{t.priceInfo}・{t.sortNote}</span>
+                                    <span>{t.priceInfo}{sortMode === 'rating' ? t.sortNoteRating : `・${t.sortNote}`}</span>
                                 </p>
                             )}
 
                             {/* 計算機結果：單一藥品（含跨診所組合） */}
                             {!isCompare && (
                                 <div className="grid gap-3 md:gap-5 min-w-0">
-                                    {calcResults.map((res, idx) => {
+                                    {(sortMode === 'rating' ? stableBy(calcResults, (a, b) => (a.isSplit || b.isSplit) ? ((a.isSplit ? 1 : 0) - (b.isSplit ? 1 : 0)) : byRating(a.clinic, b.clinic)) : calcResults).map((res) => {
+                                        const idx = calcResults.indexOf(res); // 排名數字一律照價格
                                         const rankColor = res.unavailable ? '' : rankColorFor(idx);
                                         const rankBadge = rankColor && <div className={`absolute -top-2.5 -left-2.5 ${rankColor} w-7 h-7 flex items-center justify-center font-display font-bold shadow-md z-10 rounded-sm text-sm`}>{idx + 1}</div>;
                                         const TotalBlock = ({ v, big = true }) => (
@@ -3430,7 +3464,8 @@
                             {/* 計算機結果：雙藥比價 */}
                             {isCompare && (
                                 <div className="grid gap-4 md:gap-6 min-w-0">
-                                    {compareCalcRows.map((row, idx) => {
+                                    {(sortMode === 'rating' ? stableBy(compareCalcRows, (a, b) => byRating(a.clinic, b.clinic)) : compareCalcRows).map((row) => {
+                                        const idx = compareCalcRows.indexOf(row);
                                         const clinic = row.clinic;
                                         const cheaper = row.byDrug.mounjaro && row.byDrug.zepbound && !isUnavailable(clinic, 'mounjaro') && !isUnavailable(clinic, 'zepbound') && row.byDrug.mounjaro.total !== row.byDrug.zepbound.total
                                             ? (row.byDrug.mounjaro.total < row.byDrug.zepbound.total ? 'mounjaro' : 'zepbound') : null;
