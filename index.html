@@ -2269,6 +2269,18 @@
 
                 const maxUnits = Math.round(targetMonths * 2);
                 const regular = plans.filter(p => p.type !== 'initial');
+                // 組合方式：大月份的方案優先（6個月先用3個月方案，不足再用小月份補），
+                // 月份組成一樣時才比價格。例：3個月方案比 1個月×3 貴，買 6 個月還是算 3個月×2
+                const shape = (ps) => ps.map(p => p.months).sort((a, b) => b - a);
+                const better = (a, b) => {
+                    if (!b) return true;
+                    const sa = shape(a.plans), sb = shape(b.plans);
+                    for (let k = 0; k < Math.max(sa.length, sb.length); k++) {
+                        const x = sa[k] || 0, y = sb[k] || 0;
+                        if (x !== y) return x > y;
+                    }
+                    return a.cost < b.cost;
+                };
                 const initials = plans.filter(p => p.type === 'initial');
 
                 // 先只用一般價算出每種月數的最便宜組合
@@ -2280,8 +2292,8 @@
                         for (let i = maxUnits; i >= planUnits; i--) {
                             const remainder = i - planUnits;
                             if (dp[remainder]) {
-                                const newCost = dp[remainder].cost + plan.price;
-                                if (!dp[i] || newCost < dp[i].cost) dp[i] = { cost: newCost, plans: [...dp[remainder].plans, plan] };
+                                const cand = { cost: dp[remainder].cost + plan.price, plans: [...dp[remainder].plans, plan] };
+                                if (better(cand, dp[i])) dp[i] = cand;
                             }
                         }
                     }
@@ -2292,21 +2304,21 @@
                             if (planUnits <= i) {
                                 const remainder = i - planUnits;
                                 if (dp[remainder]) {
-                                    const newCost = dp[remainder].cost + plan.price;
-                                    if (!dp[i] || newCost < dp[i].cost) dp[i] = { cost: newCost, plans: [...dp[remainder].plans, plan] };
+                                    const cand = { cost: dp[remainder].cost + plan.price, plans: [...dp[remainder].plans, plan] };
+                                    if (better(cand, dp[i])) dp[i] = cand;
                                 }
                             }
                         }
                     }
                 }
 
-                // 再試「初回價 1 次 + 其餘用一般價」，取較便宜的
+                // 再試「初回價 1 次 + 其餘用一般價」（一樣大月份優先，同組成取便宜的）
                 let best = dp[maxUnits];
                 initials.forEach(ip => {
                     const u = Math.round(ip.months * 2);
                     if (u > maxUnits || !dp[maxUnits - u]) return;
-                    const cost = dp[maxUnits - u].cost + ip.price;
-                    if (!best || cost < best.cost) best = { cost, plans: [ip, ...dp[maxUnits - u].plans] };
+                    const cand = { cost: dp[maxUnits - u].cost + ip.price, plans: [ip, ...dp[maxUnits - u].plans] };
+                    if (better(cand, best)) best = cand;
                 });
                 return best;
             };
